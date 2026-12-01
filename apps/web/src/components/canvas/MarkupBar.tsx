@@ -1,11 +1,14 @@
 "use client";
 
-import { markupColors, type MarkupTip } from "./useCanvasMarkup";
+import { markupColors, NoteKindIcon, noteKinds, type MarkupTip } from "./useCanvasMarkup";
+import type { MarkupNoteKind } from "./screen-image";
 
 /** Floats above the canvas toolbar in Draw mode: pen, highlighter or note, colour, undo, clear and snapshot. */
-export function MarkupBar({ color, tip, count, onColor, onTip, onUndo, onClear, onSnapshot, onDone }: {
+export function MarkupBar({ color, tip, noteKind, count, onColor, onTip, onNoteKind, onUndo, onClear, onSnapshot, onDone }: {
   color: string;
   tip: MarkupTip;
+  noteKind: MarkupNoteKind;
+  onNoteKind: (kind: MarkupNoteKind) => void;
   count: number;
   onColor: (color: string) => void;
   onTip: (tip: MarkupTip) => void;
@@ -21,8 +24,29 @@ export function MarkupBar({ color, tip, count, onColor, onTip, onUndo, onClear, 
       <div aria-label="Tip" className="flex items-center gap-0.5" role="group">
         <button aria-pressed={tip === "pen"} className="canvas-tool" onClick={() => onTip("pen")} title="Pen" type="button">Pen</button>
         <button aria-pressed={tip === "highlighter"} className="canvas-tool" onClick={() => onTip("highlighter")} title="Highlighter" type="button">Highlight</button>
-        <button aria-pressed={tip === "note"} className="canvas-tool" onClick={() => onTip("note")} title="Note: click anywhere to leave yourself a sticky note" type="button">Note</button>
+        <button aria-pressed={tip === "note"} className="canvas-tool" onClick={() => onTip("note")} title="Note: click anywhere to leave yourself a note" type="button">Note</button>
       </div>
+      {tip === "note" ? (
+        <>
+          <span aria-hidden="true" className="canvas-floatbar-divider" />
+          <div aria-label="Note type" className="flex items-center gap-0.5" role="radiogroup">
+            {noteKinds.map((option) => (
+              <button
+                aria-checked={noteKind === option.value}
+                aria-label={option.label}
+                className="canvas-tool !min-w-7 !px-0 aria-checked:bg-white/10 aria-checked:text-foreground"
+                key={option.value}
+                onClick={() => onNoteKind(option.value)}
+                role="radio"
+                title={option.label}
+                type="button"
+              >
+                <NoteKindIcon kind={option.value} />
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
       <span aria-hidden="true" className="canvas-floatbar-divider" />
       <div aria-label="Colour" className="flex items-center gap-1 px-1" role="radiogroup">
         {markupColors.map((option) => (

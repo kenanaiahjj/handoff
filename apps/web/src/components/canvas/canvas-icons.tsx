@@ -26,8 +26,8 @@ export const EyedropperIcon = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}><path d="m9.2 4.3 2.5 2.5M10.6 2.9a1.6 1.6 0 0 1 2.3 2.3l-1.2 1.2-2.3-2.3 1.2-1.2ZM8.8 5.4l-5.3 5.3-.6 2.4 2.4-.6 5.3-5.3" /></Icon>
 );
 export const PenIcon = (props: SVGProps<SVGSVGElement>) => (
-  // A freehand squiggle with a pen tip.
-  <Icon {...props}><path d="M2.5 12.5c1.5-2 2.6-.4 3.8-1.6M10.5 2.8l2.7 2.7-6 6-3.2.6.6-3.2 5.9-6.1Z" /></Icon>
+  // A pencil: body, the band by the eraser, and the sharpened tip.
+  <Icon {...props}><path d="M10.6 2.9a1.5 1.5 0 0 1 2.1 0l.4.4a1.5 1.5 0 0 1 0 2.1l-7.6 7.6-3 .6.6-3 7.5-7.7Z" /><path d="m9.3 4.2 2.5 2.5M3.1 10.6l2.3 2.3" /></Icon>
 );
 export const NoteIcon = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}><path d="M4 2.8h8v10.4H4zM6 5.5h4M6 8h4M6 10.5h2" /></Icon>

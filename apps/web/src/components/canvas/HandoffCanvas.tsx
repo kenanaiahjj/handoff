@@ -2429,6 +2429,8 @@ export function HandoffCanvas({
             onColor={markup.setColor}
             onDone={() => setCanvasTool(null)}
             onSnapshot={() => void markup.snapshot(selectedFrame)}
+            noteKind={markup.noteKind}
+            onNoteKind={markup.setNoteKind}
             onTip={markup.setTip}
             onUndo={() => markup.undo()}
             tip={markup.tip}

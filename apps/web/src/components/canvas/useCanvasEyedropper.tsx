@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
+import { eyedropperCursor } from "./canvas-cursors";
 import { showToast } from "@/src/components/shell/Toaster";
 import type { CanvasFrameOption } from "./FrameNavigator";
 import type { CanvasLayerView, CanvasPagePoint, CanvasPointerTool } from "./CanvasViewport";
@@ -58,7 +59,7 @@ export function useCanvasEyedropper(screens: readonly CanvasFrameOption[], activ
   }, [screens]);
 
   const pointerTool = useMemo<CanvasPointerTool | null>(() => active ? {
-    cursor: "crosshair",
+    cursor: eyedropperCursor,
     onMove: (point) => {
       const ticket = ++pending.current;
       void sample(point).then((result) => {

@@ -19,6 +19,8 @@ const markupSchema = z.object({
     y: z.number().finite(),
     text: z.string().max(4000),
     color: z.string().max(32),
+    kind: z.enum(["sticky", "bubble", "label", "todo"]).optional(),
+    done: z.boolean().optional(),
   })).max(500),
 });
 

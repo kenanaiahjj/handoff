@@ -7,7 +7,8 @@ export type PageRect = { x: number; y: number; width: number; height: number };
 /** A freehand stroke from Annotate mode, in Figma page units. */
 export type MarkupStroke = { id: string; color: string; width: number; highlighter: boolean; points: Array<[number, number]> };
 /** A private sticky note at a page point (its top-left corner). */
-export type MarkupNote = { id: string; x: number; y: number; text: string; color: string };
+export type MarkupNoteKind = "sticky" | "bubble" | "label" | "todo";
+export type MarkupNote = { id: string; x: number; y: number; text: string; color: string; kind?: MarkupNoteKind; done?: boolean };
 
 /** Largest image edge we draw, so a row of tall screens stays within what browsers and Slack accept. */
 const maxEdge = 8000;
@@ -95,7 +96,7 @@ export function drawStrokes(context: CanvasRenderingContext2D, strokes: MarkupSt
  * on-screen pixel at the zoom the snapshot was taken, so notes keep the size they had on screen.
  */
 function drawNotes(context: CanvasRenderingContext2D, notes: MarkupNote[], area: PageRect, scale: number, unit: number) {
-  const width = 208 * unit;
+  const width = 216 * unit;
   const pad = 10 * unit;
   const bar = 22 * unit;
   const lineHeight = 17 * unit;
@@ -117,27 +118,56 @@ function drawNotes(context: CanvasRenderingContext2D, notes: MarkupNote[], area:
       }
       lines.push(line);
     }
-    const height = bar + pad * 0.6 + lines.length * lineHeight + pad;
+    const kind = note.kind ?? "sticky";
     context.shadowColor = "rgba(0,0,0,0.35)";
     context.shadowBlur = 18 * unit;
     context.shadowOffsetY = 6 * unit;
-    context.fillStyle = "#fffaf0";
+    context.textBaseline = "top";
+    if (kind === "label") {
+      const text = note.text.replace(/\s+/g, " ").trim();
+      const labelWidth = Math.min(context.measureText(text).width + 34 * unit, 260 * unit);
+      context.fillStyle = note.color;
+      context.beginPath();
+      context.roundRect(left, top, labelWidth, 26 * unit, 13 * unit);
+      context.fill();
+      context.shadowColor = "transparent";
+      context.fillStyle = "#ffffff";
+      context.beginPath();
+      context.arc(left + 13 * unit, top + 13 * unit, 3 * unit, 0, Math.PI * 2);
+      context.fill();
+      context.fillText(text, left + 23 * unit, top + 6.5 * unit, labelWidth - 30 * unit);
+      context.restore();
+      continue;
+    }
+    const height = bar + pad * 0.6 + lines.length * lineHeight + pad;
+    const dark = kind === "bubble";
+    context.fillStyle = dark ? "#1d1d1f" : "#fbf7ee";
     context.beginPath();
-    context.roundRect(left, top, width, height, 8 * unit);
+    context.roundRect(left, top, width, height, dark ? [3 * unit, 12 * unit, 12 * unit, 12 * unit] : 12 * unit);
     context.fill();
     context.shadowColor = "transparent";
-    context.globalAlpha = 0.22;
+    if (!dark) {
+      context.globalAlpha = 0.13;
+      context.fillStyle = note.color;
+      context.fill();
+      context.globalAlpha = 1;
+    }
     context.fillStyle = note.color;
+    context.beginPath();
+    context.arc(left + 14 * unit, top + 15 * unit, 3.5 * unit, 0, Math.PI * 2);
     context.fill();
-    context.globalAlpha = 1;
-    context.save();
-    context.clip();
-    context.fillStyle = note.color;
-    context.fillRect(left, top, width, 4 * unit);
-    context.restore();
-    context.fillStyle = "#1f1a12";
-    context.textBaseline = "top";
-    lines.forEach((line, index) => context.fillText(line, left + pad, top + bar + pad * 0.6 + index * lineHeight - 4 * unit));
+    const label = kind === "todo" ? (note.done ? "Done" : "To-do") : "Private";
+    context.font = `600 ${10.5 * unit}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+    context.fillStyle = dark ? "rgba(255,255,255,0.55)" : "rgba(36,33,28,0.5)";
+    context.fillText(label, left + 24 * unit, top + 9.5 * unit);
+    context.font = `${12.5 * unit}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+    context.fillStyle = dark ? "#f5f5f7" : "#24211c";
+    if (kind === "todo" && note.done) context.globalAlpha = 0.5;
+    lines.forEach((line, index) => {
+      const y = top + bar + pad * 0.6 + index * lineHeight - 4 * unit;
+      context.fillText(line, left + pad, y);
+      if (kind === "todo" && note.done) context.fillRect(left + pad, y + 7.5 * unit, context.measureText(line).width, 1.2 * unit);
+    });
     context.restore();
   }
 }

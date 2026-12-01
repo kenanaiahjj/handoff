@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { CanvasFrameOption } from "./FrameNavigator";
+import { noteCursor, pencilCursor } from "./canvas-cursors";
 import type { CanvasLayerView, CanvasPagePoint, CanvasPointerTool } from "./CanvasViewport";
-import { copyPngToClipboard, intersects, renderPageArea, screenRect, unionRect, type MarkupNote, type MarkupStroke, type PageRect } from "./screen-image";
+import { copyPngToClipboard, intersects, renderPageArea, screenRect, unionRect, type MarkupNote, type MarkupNoteKind, type MarkupStroke, type PageRect } from "./screen-image";
 
 export const markupColors = [
   { value: "#FF5A1F", label: "Orange" },
@@ -21,7 +22,7 @@ const emptyMarkup: Markup = { strokes: [], notes: [] };
 const penPx = 3;
 const highlighterPx = 18;
 /** Notes keep one on-screen size whatever the zoom, like comment pins. */
-export const noteWidthPx = 208;
+export const noteWidthPx = 216;
 const noteHeightPx = 96;
 const historyLimit = 50;
 
@@ -92,6 +93,7 @@ export function useCanvasMarkup({ handoffId, versionId, endpoint, screens, activ
   const [markup, setMarkup] = useState<Markup>(emptyMarkup);
   const [color, setColor] = useState<string>(markupColors[0].value);
   const [tip, setTip] = useState<MarkupTip>("pen");
+  const [noteKind, setNoteKind] = useState<MarkupNoteKind>("sticky");
   const [drawing, setDrawing] = useState<MarkupStroke | null>(null);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const viewRef = useRef<CanvasLayerView>({ inverseScale: 1, originX: 0, originY: 0 });
@@ -173,10 +175,10 @@ export function useCanvasMarkup({ handoffId, versionId, endpoint, screens, activ
   }, [localKey]);
 
   const pointerTool = useMemo<CanvasPointerTool | null>(() => active ? {
-    cursor: tip === "note" ? "cell" : "crosshair",
+    cursor: tip === "note" ? noteCursor : pencilCursor,
     onDown: (point: CanvasPagePoint) => {
       if (tip === "note") {
-        const note: MarkupNote = { id: crypto.randomUUID(), x: point.x, y: point.y, text: "", color };
+        const note: MarkupNote = { id: crypto.randomUUID(), x: point.x, y: point.y, text: "", color, kind: noteKind };
         save({ ...markupRef.current, notes: [...markupRef.current.notes, note] });
         setEditingNoteId(note.id);
         return;
@@ -202,7 +204,7 @@ export function useCanvasMarkup({ handoffId, versionId, endpoint, screens, activ
       setDrawing(null);
       if (stroke) save({ ...markupRef.current, strokes: [...markupRef.current.strokes, stroke] });
     },
-  } : null, [active, color, save, tip]);
+  } : null, [active, color, noteKind, save, tip]);
 
   const updateNote = useCallback((id: string, change: Partial<MarkupNote>) => {
     save({ ...markupRef.current, notes: markupRef.current.notes.map((note) => note.id === id ? { ...note, ...change } : note) });
@@ -278,7 +280,7 @@ export function useCanvasMarkup({ handoffId, versionId, endpoint, screens, activ
   }, [deleteNote, drawing, editingNoteId, markup, updateNote]);
 
   const count = markup.strokes.length + markup.notes.length;
-  return { count, color, setColor, tip, setTip, pointerTool, overlay, undo, clear, snapshot };
+  return { count, color, setColor, tip, setTip, noteKind, setNoteKind, pointerTool, overlay, undo, clear, snapshot };
 }
 
 async function putMarkup(endpoint: string, markup: Markup, keepalive = false) {
@@ -289,7 +291,32 @@ async function putMarkup(endpoint: string, markup: Markup, keepalive = false) {
   }
 }
 
-/** One private sticky note: type in it, drag it by its top bar, remove it with ×. */
+export const noteKinds = [
+  { value: "sticky", label: "Sticky note" },
+  { value: "bubble", label: "Speech bubble" },
+  { value: "label", label: "Label" },
+  { value: "todo", label: "To-do" },
+] as const satisfies ReadonlyArray<{ value: MarkupNoteKind; label: string }>;
+
+/** Small glyphs for the note types, shared by the Draw bar and each note's footer. */
+export function NoteKindIcon({ kind, className = "size-3.5" }: { kind: MarkupNoteKind; className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.4" viewBox="0 0 16 16">
+      {kind === "sticky" ? <path d="M3 3h10v6.5L9.5 13H3V3Zm6.5 10V9.5H13" /> : null}
+      {kind === "bubble" ? <path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5A1.5 1.5 0 0 1 11.5 11H7l-3 2.5V11h.5" /> : null}
+      {kind === "label" ? <path d="M2.5 8 6 4.5h7.5v7H6L2.5 8ZM6.5 8h.01" /> : null}
+      {kind === "todo" ? <path d="M3 3.5h10v9H3zM5.5 8l1.8 1.8L10.8 6.3" /> : null}
+    </svg>
+  );
+}
+
+/**
+ * One private note. Every kind can be typed in, dragged by its handle and removed with ×:
+ * - sticky: a warm paper card
+ * - bubble: a dark speech bubble whose corner points at the spot it's about
+ * - label: a short coloured tag
+ * - todo: a card with a tick box that strikes it through when done
+ */
 function PrivateNote({ note, view, autoFocus, onUpdate, onDelete, onEdited }: {
   note: MarkupNote;
   view: CanvasLayerView;
@@ -298,6 +325,7 @@ function PrivateNote({ note, view, autoFocus, onUpdate, onDelete, onEdited }: {
   onDelete: () => void;
   onEdited: () => void;
 }) {
+  const kind: MarkupNoteKind = note.kind ?? "sticky";
   const [text, setText] = useState(note.text);
   const [offset, setOffset] = useState<{ dx: number; dy: number } | null>(null);
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; scale: number } | null>(null);
@@ -308,20 +336,20 @@ function PrivateNote({ note, view, autoFocus, onUpdate, onDelete, onEdited }: {
     setText(note.text);
   }
 
-  function startDrag(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || (event.target as HTMLElement).closest("button")) return;
+  function startDrag(event: ReactPointerEvent<HTMLElement>) {
+    if (event.button !== 0 || (event.target as HTMLElement).closest("button, input")) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, scale: view.inverseScale };
     setOffset({ dx: 0, dy: 0 });
   }
-  function moveDrag(event: ReactPointerEvent<HTMLDivElement>) {
+  function moveDrag(event: ReactPointerEvent<HTMLElement>) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     setOffset({ dx: (event.clientX - drag.startX) * drag.scale, dy: (event.clientY - drag.startY) * drag.scale });
   }
-  function endDrag(event: ReactPointerEvent<HTMLDivElement>) {
+  function endDrag(event: ReactPointerEvent<HTMLElement>) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     dragRef.current = null;
@@ -329,6 +357,13 @@ function PrivateNote({ note, view, autoFocus, onUpdate, onDelete, onEdited }: {
     setOffset(null);
     if (moved && (moved.dx || moved.dy)) onUpdate({ x: note.x + moved.dx, y: note.y + moved.dy });
   }
+  const dragHandlers = { onPointerCancel: endDrag, onPointerDown: startDrag, onPointerMove: moveDrag, onPointerUp: endDrag };
+
+  const deleteButton = (
+    <button aria-label="Delete note" className="private-note-delete" onClick={onDelete} title="Delete note" type="button">
+      <svg aria-hidden="true" className="size-3" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7" /></svg>
+    </button>
+  );
 
   return (
     <div
@@ -336,49 +371,110 @@ function PrivateNote({ note, view, autoFocus, onUpdate, onDelete, onEdited }: {
       className="private-note absolute z-30"
       data-canvas-annotation=""
       data-canvas-chrome=""
+      data-done={kind === "todo" && note.done ? "" : undefined}
       data-dragging={offset ? "" : undefined}
+      data-kind={kind}
       role="group"
       style={{
         left: note.x - view.originX + (offset?.dx ?? 0),
         top: note.y - view.originY + (offset?.dy ?? 0),
-        width: noteWidthPx,
+        width: kind === "label" ? undefined : noteWidthPx,
         transform: `scale(${view.inverseScale})`,
         transformOrigin: "top left",
         ["--note-color" as string]: note.color,
       }}
     >
-      <div
-        className="private-note-bar"
-        onPointerCancel={endDrag}
-        onPointerDown={startDrag}
-        onPointerMove={moveDrag}
-        onPointerUp={endDrag}
-        title="Drag to move"
-      >
-        <span className="private-note-tag">Only you</span>
-        <button aria-label="Delete note" className="private-note-delete" onClick={onDelete} title="Delete note" type="button">
-          <svg aria-hidden="true" className="size-3" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7" /></svg>
-        </button>
+      {kind === "label" ? (
+        <span aria-hidden="true" className="private-note-labelgrip" title="Drag to move" {...dragHandlers}>
+          <span className="private-note-dot" />
+        </span>
+      ) : (
+        <div className="private-note-bar" title="Drag to move" {...dragHandlers}>
+          <span aria-hidden="true" className="private-note-dot" />
+          <span className="private-note-tag">
+            <svg aria-hidden="true" className="size-[10px]" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" viewBox="0 0 16 16"><rect height="6.5" rx="1.5" width="9" x="3.5" y="7" /><path d="M5.5 7V5.25a2.5 2.5 0 0 1 5 0V7" /></svg>
+            {kind === "todo" ? (note.done ? "Done" : "To-do") : "Private"}
+          </span>
+          <span aria-hidden="true" className="private-note-grip">
+            <svg className="size-3" fill="currentColor" viewBox="0 0 16 16"><circle cx="5.5" cy="5" r="1.1" /><circle cx="10.5" cy="5" r="1.1" /><circle cx="5.5" cy="8" r="1.1" /><circle cx="10.5" cy="8" r="1.1" /><circle cx="5.5" cy="11" r="1.1" /><circle cx="10.5" cy="11" r="1.1" /></svg>
+          </span>
+          {deleteButton}
+        </div>
+      )}
+      <div className="private-note-body">
+        {kind === "todo" ? (
+          <button
+            aria-label={note.done ? "Mark as not done" : "Mark as done"}
+            aria-pressed={Boolean(note.done)}
+            className="private-note-check"
+            onClick={() => onUpdate({ done: !note.done })}
+            onPointerDown={(event) => event.stopPropagation()}
+            type="button"
+          >
+            <svg aria-hidden="true" className="size-2.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" /></svg>
+          </button>
+        ) : null}
+        <textarea
+          aria-label="Note"
+          autoFocus={autoFocus}
+          className="private-note-text"
+          maxLength={kind === "label" ? 120 : 4000}
+          onBlur={() => {
+            onEdited();
+            if (text !== note.text || !text.trim()) onUpdate({ text });
+          }}
+          onChange={(event) => setText(kind === "label" ? event.target.value.replace(/\n/g, " ") : event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" || (kind === "label" && event.key === "Enter")) {
+              event.preventDefault();
+              (event.target as HTMLTextAreaElement).blur();
+            }
+            event.stopPropagation();
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+          placeholder={kind === "label" ? "Label" : kind === "todo" ? "Something to do…" : "Write a note…"}
+          rows={kind === "label" ? 1 : 2}
+          value={text}
+        />
+        {kind === "label" ? deleteButton : null}
       </div>
-      <textarea
-        aria-label="Note"
-        autoFocus={autoFocus}
-        className="private-note-text"
-        maxLength={4000}
-        onBlur={() => {
-          onEdited();
-          if (text !== note.text || !text.trim()) onUpdate({ text });
-        }}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") (event.target as HTMLTextAreaElement).blur();
-          event.stopPropagation();
-        }}
-        onPointerDown={(event) => event.stopPropagation()}
-        placeholder="Write a note…"
-        rows={2}
-        value={text}
-      />
+      <div aria-label="Note style" className="private-note-footer" role="group">
+        <span className="flex items-center gap-0.5" role="radiogroup" aria-label="Type">
+          {noteKinds.map((option) => (
+            <button
+              aria-checked={kind === option.value}
+              aria-label={option.label}
+              className="private-note-kind"
+              key={option.value}
+              onClick={() => onUpdate({ kind: option.value })}
+              // Keep the focus in the text, so the footer stays open while picking.
+              onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
+              role="radio"
+              title={option.label}
+              type="button"
+            >
+              <NoteKindIcon className="size-3" kind={option.value} />
+            </button>
+          ))}
+        </span>
+        <span aria-hidden="true" className="private-note-footer-divider" />
+        <span className="flex items-center gap-[5px]" role="radiogroup" aria-label="Colour">
+          {markupColors.map((option) => (
+            <button
+              aria-checked={note.color === option.value}
+              aria-label={option.label}
+              className="private-note-swatch"
+              key={option.value}
+              onClick={() => onUpdate({ color: option.value })}
+              onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
+              role="radio"
+              style={{ backgroundColor: option.value }}
+              title={option.label}
+              type="button"
+            />
+          ))}
+        </span>
+      </div>
     </div>
   );
 }
