@@ -596,7 +596,7 @@ function PlaygroundTile() {
             <div className="viewer-tile-preview relative aspect-[16/10] overflow-hidden bg-surface-inset">
               {/* eslint-disable-next-line @next/next/no-img-element -- a small static image written by scripts/playground/build.mjs. */}
               <img alt="" className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" decoding="async" loading="lazy" src="/playground-preview.png" />
-              <span className="absolute left-2.5 top-2.5 rounded-full bg-[#ff8a3d] px-2 py-0.5 text-[11px] font-semibold text-[#1b1006]">Sample</span>
+              <span className="handoff-card-status absolute left-2.5 top-2.5" data-tone="sample"><span aria-hidden="true" className="handoff-card-status-dot" />Sample</span>
             </div>
             <div className="flex items-center gap-2 border-t border-border px-3.5 py-3">
               <span className="min-w-0 flex-1">

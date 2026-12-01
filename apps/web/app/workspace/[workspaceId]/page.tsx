@@ -17,7 +17,8 @@ import { NeedsYou } from "@/src/components/shell/NeedsYou";
 import { ProfileNudge } from "@/src/components/shell/ProfileNudge";
 import { getProfile } from "@/src/server/services/profiles";
 import { ViewAsSwitcher } from "@/src/components/shell/ViewAsSwitcher";
-import { listRecentHandoffs } from "@/src/server/services/workspace-activity";
+import { listRecentHandoffs, listRecentlyOpenedHandoffs } from "@/src/server/services/workspace-activity";
+import { RecentHandoffs } from "@/src/components/shell/RecentHandoffs";
 import { listProjectPreviewKeys } from "@/src/server/repositories/handoffs";
 import { workspaceRouteSlugs } from "@/src/server/services/route-slugs";
 import { PanelDialog } from "@/src/components/shell/PanelDialog";
@@ -87,7 +88,7 @@ export default async function WorkspacePage({ params }: WorkspacePageProps) {
     );
   }
   // Independent reads run together: each is a network round trip on hosted PostgreSQL.
-  const [projects, updates, invites, members, recent, previews, routes] = await Promise.all([
+  const [projects, updates, invites, members, recent, previews, routes, opened] = await Promise.all([
     listProjects(workspace.id).then((all) => filterProjectsForViewer(workspace.id, viewer, all as ProjectCard[])),
     listViewerUpdates(workspace.id, viewer),
     getDatabase()
@@ -103,6 +104,7 @@ export default async function WorkspacePage({ params }: WorkspacePageProps) {
     listRecentHandoffs(workspace.id, null),
     listProjectPreviewKeys(workspace.id),
     workspaceRouteSlugs(workspace.id),
+    listRecentlyOpenedHandoffs(session.user.id, workspace.id, null),
   ]);
   const updatedHandoffs = new Set(updates.map((update) => update.handoffId));
   const navSections = await createWorkspaceNavigation({ workspaceId, companyName: workspace.name, isOwner: workspace.role === "owner", projects, page: "overview", canManage });
@@ -119,6 +121,7 @@ export default async function WorkspacePage({ params }: WorkspacePageProps) {
           <div className="min-w-0">
           <ProjectsPane workspaceId={workspace.id} projects={projects} canManage={canManage} newCounts={countUpdatesByProject(updates)} iconVersions={(await projectIconVersions(workspace.id))} pinnedIds={(await listPinKeys(session.user.id)).filter((key) => key.startsWith("project:")).map((key) => key.slice("project:".length))} previews={previews} slugs={routes.projectSlugs}
             pageTitle
+            lead={opened.length ? <RecentHandoffs handoffs={opened} hrefFor={(handoff) => routes.handoff(handoff.projectId, handoff.handoffId)} updatedIds={updatedHandoffs} /> : null}
             actions={<PanelDialog
             icon={<svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.4" viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.3" /><path d="M2 13c.4-2.3 2-3.7 4-3.7s3.6 1.4 4 3.7M12 5.5v4M10 7.5h4" /></svg>}
             label="Invite"

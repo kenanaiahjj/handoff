@@ -698,6 +698,10 @@ dialog::backdrop {
 .handoff-card-status[data-tone="draft"] {
   color: var(--foreground-muted);
 }
+.handoff-card-status[data-tone="sample"] .handoff-card-status-dot {
+  background: #ff8a3d;
+  box-shadow: 0 0 0 3px rgb(255 138 61 / 0.2);
+}
 .handoff-card-open {
   display: grid;
   width: 30px;

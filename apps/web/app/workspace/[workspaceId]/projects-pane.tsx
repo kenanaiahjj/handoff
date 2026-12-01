@@ -15,7 +15,7 @@ export type ProjectCard = {
   versionCount: number;
 };
 
-export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true, newCounts = {}, iconVersions = {}, pinnedIds = [], previews = new Map(), slugs = new Map(), pageTitle = false, actions = null, notice = null }: {
+export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true, newCounts = {}, iconVersions = {}, pinnedIds = [], previews = new Map(), slugs = new Map(), pageTitle = false, actions = null, notice = null, lead = null }: {
   workspaceId: string;
   projects: ProjectCard[];
   canManage?: boolean;
@@ -35,6 +35,8 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
   actions?: ReactNode;
   /** Shown between the heading and the cards. */
   notice?: ReactNode;
+  /** A section above the cards (such as Recent); the cards then get an "All projects" heading. */
+  lead?: ReactNode;
 }) {
   const pinned = new Set(pinnedIds);
   const projects = [...unsorted].sort((a, b) => {
@@ -70,6 +72,8 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
         ) : null}
       </div>
       {notice ? <div className="mb-4">{notice}</div> : null}
+      {lead}
+      {lead && projects.length ? <h2 className="mb-3 text-[13px] font-semibold text-foreground">All projects</h2> : null}
       {projects.length ? null : (
         <p className="workspace-empty-state mb-3 py-7 text-[12px]">{canManage ? "No projects yet. Create one to start a design handoff, or look around the Playground first." : "Nothing has been shared with you yet. When a designer invites you to a handoff, its project appears here. Until then, try the Playground."}</p>
       )}
@@ -133,7 +137,7 @@ function PlaygroundCard() {
       <div className="handoff-card-preview project-card-preview relative aspect-[16/9] overflow-hidden">
         {/* eslint-disable-next-line @next/next/no-img-element -- a small static image written by scripts/playground/build.mjs. */}
         <img alt="" className="absolute inset-0 size-full object-cover object-left" decoding="async" loading="lazy" src="/playground-preview.png" />
-        <span className="absolute left-2.5 top-2.5 rounded-full bg-[#ff8a3d] px-2 py-0.5 text-[11px] font-semibold text-[#1b1006]">Sample</span>
+        <span className="handoff-card-status absolute left-2.5 top-2.5" data-tone="sample"><span aria-hidden="true" className="handoff-card-status-dot" />Sample</span>
       </div>
       <div className="flex flex-1 items-center gap-3 px-4 pb-3.5 pt-3">
         <ProjectIcon name="Playground" size={32} src={null} />

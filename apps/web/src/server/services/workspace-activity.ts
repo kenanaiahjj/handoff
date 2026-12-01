@@ -81,3 +81,47 @@ export async function listRecentHandoffs(workspaceId: string, visible: Set<strin
     .all(workspaceId, visible ? limit * 5 : limit)) as RecentHandoff[];
   return (visible ? rows.filter((row) => visible.has(row.handoffId)) : rows).slice(0, limit);
 }
+
+export type OpenedHandoff = {
+  handoffId: string;
+  handoffName: string;
+  projectId: string;
+  projectName: string;
+  versionLabel: string;
+  openedAt: string;
+  previewKey: string | null;
+};
+
+/**
+ * The handoffs this person opened most recently (when they last opened the newest version), for
+ * "Recent" on the dashboard. Archived handoffs are left out; `visible` limits it for reviewers.
+ */
+export async function listRecentlyOpenedHandoffs(userId: string, workspaceId: string, visible: Set<string> | null, limit = 4): Promise<OpenedHandoff[]> {
+  const rows = (await getDatabase()
+    .prepare(
+      `SELECT handoff.id AS handoffId, handoff.name AS handoffName, project.id AS projectId, project.name AS projectName,
+              latest.version_label AS versionLabel, handoff_view.seen_at AS openedAt,
+              (SELECT object_key FROM handoff_asset
+                 WHERE handoff_asset.handoff_version_id = COALESCE(handoff.published_version_id, latest.id)
+                   AND handoff_asset.content_type LIKE 'image/%'
+                 ORDER BY
+                   strpos(handoff_asset.asset_key, 'frame-') = 0,
+                   COALESCE(handoff_asset.height, 0) > COALESCE(handoff_asset.width, 1) * 2.4,
+                   COALESCE(substring(handoff_asset.asset_key FROM 'frame-([0-9]{1,9})')::INTEGER, 2147483647),
+                   COALESCE(handoff_asset.width, 0) * COALESCE(handoff_asset.height, 0) DESC
+                 LIMIT 1) AS previewKey
+       FROM handoff_view
+       JOIN handoff ON handoff.id = handoff_view.handoff_id AND handoff.archived_at IS NULL
+       JOIN project ON project.id = handoff.project_id AND project.workspace_id = handoff.workspace_id
+       JOIN LATERAL (
+         SELECT id, version_label FROM handoff_version
+         WHERE handoff_version.handoff_id = handoff.id
+         ORDER BY created_at DESC, id DESC LIMIT 1
+       ) AS latest ON true
+       WHERE handoff_view.user_id = ? AND handoff_view.workspace_id = ?
+       ORDER BY handoff_view.seen_at DESC
+       LIMIT ?`,
+    )
+    .all(userId, workspaceId, visible ? limit * 5 : limit)) as OpenedHandoff[];
+  return (visible ? rows.filter((row) => visible.has(row.handoffId)) : rows).slice(0, limit);
+}
