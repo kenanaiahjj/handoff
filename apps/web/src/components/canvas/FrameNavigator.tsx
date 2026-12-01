@@ -62,8 +62,10 @@ type FrameNavigatorProps = {
   onChangedOnlyChange: (changedOnly: boolean) => void;
   /** Screens picked with the canvas's Select tool, marked in blue here too. */
   selectedScreenIds?: ReadonlySet<string>;
-  /** Set while the Select tool is on: a row click picks that screen (Shift or ⌘ adds or removes it) instead of opening it. */
+  /** Picks screens: Shift- or ⌘-click on a row adds or removes it, in any tool. */
   onPickScreen?: (frameId: string, additive: boolean) => void;
+  /** The Select tool is on: a plain row click picks that screen instead of opening it. */
+  picking?: boolean;
   /** Right-click on a screen row opens the same menu as on the canvas. */
   onScreenContextMenu?: (frameId: string, point: { x: number; y: number }) => void;
   /** Owners and designers on the latest version: tick several screens and remove them in one version. */
@@ -94,6 +96,7 @@ export function FrameNavigator({
   onChangedOnlyChange,
   selectedScreenIds,
   onPickScreen,
+  picking = false,
   onScreenContextMenu,
   removal,
 }: FrameNavigatorProps) {
@@ -230,7 +233,8 @@ export function FrameNavigator({
           data-multi-selected={multiSelected ? "" : undefined}
           onClick={(event) => {
             if (selecting) togglePicked(frame.id);
-            else if (onPickScreen) onPickScreen(frame.id, event.shiftKey || event.metaKey || event.ctrlKey);
+            else if (onPickScreen && (event.shiftKey || event.metaKey || event.ctrlKey)) onPickScreen(frame.id, true);
+            else if (onPickScreen && picking) onPickScreen(frame.id, false);
             else onSelect(frame.id);
           }}
           onContextMenu={onScreenContextMenu && !selecting ? (event) => {
@@ -324,7 +328,7 @@ export function FrameNavigator({
           <h2 className="dial-section-title">Screens</h2>
           <span className="ml-auto font-mono text-[10px] text-foreground-subtle">{visibleFrames.length}/{screens.length}</span>
           {removal ? (
-            <button className="rounded-[6px] px-1.5 py-0.5 text-[11px] text-foreground-muted hover:bg-white/[0.06] hover:text-foreground" onClick={() => removal.onSelectingChange(true)} title="Mark screens to remove in the next version (or Shift-click screens on the canvas)" type="button">
+            <button className="rounded-[6px] px-1.5 py-0.5 text-[11px] text-foreground-muted hover:bg-white/[0.06] hover:text-foreground" onClick={() => removal.onSelectingChange(true)} title="Mark screens to remove in the next version (or select screens and press Delete)" type="button">
               Select
             </button>
           ) : null}

@@ -235,8 +235,8 @@ export function HandoffCanvas({
   const latestVersion = metadata.versions[0];
   const canRemoveScreens = Boolean(sharingEndpoint) && !metadata.visualOnly && latestVersion?.id === metadata.selectedVersionId;
   const [removingScreen, setRemovingScreen] = useState(false);
-  // Pending changes for the next version: screens marked for removal (Shift-click on the canvas,
-  // the list's Select mode, or the inspector). Kept on this device until published or discarded.
+  // Pending changes for the next version: screens marked for removal (Delete or Backspace on the
+  // selected screens, the right-click menu, the list's Select mode, or the inspector). Kept on this device until published or discarded.
   const [removalSelecting, setRemovalSelecting] = useState(false);
   const [removalPicked, setRemovalPicked] = useState<Set<string>>(() => new Set());
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
@@ -310,8 +310,8 @@ export function HandoffCanvas({
   const [localPreviewOpen, setLocalPreviewOpen] = useState(false);
   const closeLocalPreview = useCallback(() => setLocalPreviewOpen(false), []);
   const [canvasModeOverride, setCanvasModeOverride] = useState<"view" | "inspect" | "select" | null>(null);
-  // Screens picked with the Select tool (drag a box, or click and Shift-click), for exporting or
-  // linking several at once.
+  // Several screens picked at once (Shift-click in any tool, or the Select tool's box), for copying,
+  // exporting, or marking for removal together.
   const [screenSelection, setScreenSelection] = useState<ReadonlySet<string>>(() => new Set());
   // Open by default so the server render already has the desktop layout (screen list included);
   // until the real viewport is known, the list stays hidden below the desktop breakpoint.
@@ -880,6 +880,10 @@ export function HandoffCanvas({
         return;
       }
       if (editing) return;
+      if ((event.key === "Delete" || event.key === "Backspace") && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (removeSelectedRef.current()) event.preventDefault();
+        return;
+      }
       // ⌘A / Ctrl+A with the Select tool picks every screen on the canvas.
       if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a" && canvasMode === "select") {
         event.preventDefault();
@@ -1100,6 +1104,8 @@ export function HandoffCanvas({
   const copyCssRef = useRef<() => boolean>(() => false);
   // ⌘C copies what's selected as a picture: picked screens, the selected element, or its screen.
   const copyImageRef = useRef<() => boolean>(() => false);
+  // Delete or Backspace marks the selected screens for removal in the next version.
+  const removeSelectedRef = useRef<() => boolean>(() => false);
   const canvasToolRef = useRef<"eyedropper" | "draw" | null>(null);
   const chooseCanvasToolRef = useRef<(tool: "eyedropper" | "draw") => void>(() => {});
   // N and Shift+N step through the open comment threads (those the filter shows), zooming to each.
@@ -1222,6 +1228,16 @@ export function HandoffCanvas({
       }
     };
     selectedFrameIdRef.current = selectedFrameId;
+    removeSelectedRef.current = () => {
+      if (!canRemoveScreens) return false;
+      // The picked screens, or the open screen when no layer inside it is selected.
+      const picked = screens.filter((frame) => screenSelection.has(frame.id)).map((frame) => frame.id);
+      const openScreen = selectedFrame && (!selectedNode || selectedNode.sourceNodeId === selectedFrame.id) ? [selectedFrame.id] : [];
+      const targets = picked.length ? picked : openScreen;
+      if (!targets.length) return false;
+      markScreensForRemoval(targets);
+      return true;
+    };
     togglePanelsRef.current = () => {
       if (isMobile) {
         toggleScreensPanel();
@@ -1264,6 +1280,19 @@ export function HandoffCanvas({
   }
 
   const pendingRemovals = canRemoveScreens ? [...removalPicked].filter((id) => screens.some((frame) => frame.id === id)) : [];
+
+  /** Marks screens for removal, or keeps them again when every one was already marked. */
+  function markScreensForRemoval(frameIds: string[]) {
+    const keep = frameIds.every((id) => removalPicked.has(id));
+    const next = new Set(removalPicked);
+    for (const id of frameIds) {
+      if (keep) next.delete(id);
+      else next.add(id);
+    }
+    updateDraft(next);
+    const what = frameIds.length === 1 ? `“${screens.find((frame) => frame.id === frameIds[0])?.name ?? "Screen"}”` : `${frameIds.length} screens`;
+    showToast(keep ? `Keeping ${what}` : `${what} will be removed when you publish`);
+  }
 
   function toggleRemoval(frameId: string) {
     const next = new Set(removalPicked);
@@ -1309,7 +1338,8 @@ export function HandoffCanvas({
   function pickScreen(frameId: string, additive: boolean) {
     setScreenSelection((current) => {
       if (!additive) return new Set([frameId]);
-      const next = new Set(current);
+      // The first Shift-click keeps the screen that was already open in the selection.
+      const next = new Set(current.size || !selectedFrame || selectedFrame.id === frameId ? current : [selectedFrame.id]);
       if (next.has(frameId)) next.delete(frameId);
       else next.add(frameId);
       return next;
@@ -1510,7 +1540,6 @@ export function HandoffCanvas({
     // Right-clicking one of several picked screens acts on all of them, as in Figma.
     const group = screenSelection.size > 1 && screenSelection.has(frameId) ? screens.filter((frame) => screenSelection.has(frame.id)) : [screen];
     const several = group.length > 1;
-    const removing = removalPicked.has(frameId);
     const items: ContextMenuItem[] = [
       { kind: "label", label: several ? `${group.length} screens` : screen.name },
       {
@@ -1560,12 +1589,14 @@ export function HandoffCanvas({
     if (canCompare && features.versionCompare && !several && frameStatuses[frameId] === "changed") {
       items.push({ kind: "separator" }, { label: "Compare before and after", icon: menuIcons.compare, onSelect: () => compareFrame(frameId) });
     }
-    if (canRemoveScreens && !several) {
+    if (canRemoveScreens) {
+      const ids = group.map((frame) => frame.id);
+      const allRemoving = ids.every((id) => removalPicked.has(id));
       items.push(
         { kind: "separator" },
-        removing
-          ? { label: "Keep screen", icon: menuIcons.restore, onSelect: () => toggleRemoval(frameId) }
-          : { label: "Remove in next version", icon: menuIcons.remove, danger: true, onSelect: () => toggleRemoval(frameId) },
+        allRemoving
+          ? { label: several ? `Keep ${ids.length} screens` : "Keep screen", icon: menuIcons.restore, shortcut: "⌫", onSelect: () => markScreensForRemoval(ids) }
+          : { label: several ? `Remove ${ids.length} screens` : "Remove in next version", icon: menuIcons.remove, danger: true, shortcut: "⌫", onSelect: () => markScreensForRemoval(ids) },
       );
     }
     return items;
@@ -2070,8 +2101,10 @@ export function HandoffCanvas({
                 frames={frames}
                 activeFrameId={selectedFrameId}
                 selectedScreenIds={screenSelection}
-                onPickScreen={canvasMode === "select" ? pickScreen : undefined}
+                onPickScreen={pickScreen}
+                picking={canvasMode === "select"}
                 onSelect={(frameId) => {
+                  setScreenSelection(new Set());
                   selectFrame(frameId);
                   focusScreen(frameId);
                 }}
@@ -2283,16 +2316,18 @@ export function HandoffCanvas({
           selectedNodeId={selectedNodeId}
           onSelectNode={selectNode}
           onSelectFrame={(frameId, event) => {
-            // Shift-click (or select mode) picks screens for removal instead of opening them.
-            if (canRemoveScreens && (removalSelecting || (event?.shiftKey && canvasMode !== "select"))) {
+            // The list's removal Select mode marks screens instead of opening them.
+            if (canRemoveScreens && removalSelecting) {
               toggleRemoval(frameId);
               return;
             }
-            // The Select tool picks screens instead of opening them: a click picks one, Shift-click adds or removes it.
-            if (canvasMode === "select") {
+            // Shift-click adds a screen to the selection (or takes it out) in any tool, as in Figma.
+            // The Select tool picks with a plain click too.
+            if (event?.shiftKey || canvasMode === "select") {
               pickScreen(frameId, Boolean(event?.shiftKey));
               return;
             }
+            setScreenSelection(new Set());
             selectFrame(frameId);
           }}
           pickedFrameIds={canRemoveScreens ? new Set(pendingRemovals) : undefined}
