@@ -30,8 +30,10 @@ const openCanvasWaveStyle: WaveStyleInput = {
  * the page and leaves the canvas loading screen behind, then the route loads underneath (its own
  * loading screen is the same skeleton, so the hand-over doesn't show). Modified clicks open as usual.
  *
- * The overlay's first view is a picture of the page taken on click, so the wave bends the project page
- * itself; without it the loader would show through at once and the wave would only pass over it.
+ * The overlay's first view is a picture of the page, so the wave bends the project page itself; without
+ * it the loader would show through at once and the wave would only pass over it. Picturing a real page
+ * takes a while, so it starts as soon as the pointer reaches the card (or the link gets focus) and is
+ * usually ready by the click.
  */
 export function OpenHandoffLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
   const router = useRouter();
@@ -58,7 +60,7 @@ export function OpenHandoffLink({ href, className, children }: { href: string; c
     setBusyFrom(pathname);
     router.prefetch(href);
     const card = (event.currentTarget.closest("article") ?? event.currentTarget).getBoundingClientRect();
-    void pictureOfPage().then((picture) => {
+    void pictureOfPage(1500).then((picture) => {
       // No picture in time (or none at all): skip the wave rather than hold the click up.
       if (!picture) {
         router.push(href);
@@ -76,7 +78,16 @@ export function OpenHandoffLink({ href, className, children }: { href: string; c
 
   return (
     <>
-      <Link className={className} href={href} onClick={open}>{children}</Link>
+      <Link
+        className={className}
+        href={href}
+        onClick={open}
+        onFocus={() => void warmPicture()}
+        onPointerDown={() => void warmPicture()}
+        onPointerEnter={() => void warmPicture()}
+      >
+        {children}
+      </Link>
       {opening ? createPortal(
         <DistortionWave
           aria-hidden="true"
@@ -106,20 +117,41 @@ export function OpenHandoffLink({ href, className, children }: { href: string; c
   );
 }
 
-/** The page as it looks now, viewport-sized; null when it can't be drawn within a moment. */
-async function pictureOfPage(): Promise<HTMLCanvasElement | null> {
-  const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 700));
-  const shot = snapshot(document.body, {
+/** Bumped on scroll and resize: a picture taken before then no longer matches the screen. */
+let layoutStamp = 0;
+let watchingLayout = false;
+let warm: { promise: Promise<HTMLCanvasElement | null>; stamp: number; at: number } | null = null;
+
+/** Starts (or reuses) a picture of the page as it looks now, viewport-sized. */
+function warmPicture(): Promise<HTMLCanvasElement | null> {
+  if (!watchingLayout) {
+    watchingLayout = true;
+    const bump = () => { layoutStamp += 1; };
+    window.addEventListener("scroll", bump, { capture: true, passive: true });
+    window.addEventListener("resize", bump);
+  }
+  if (warm && warm.stamp === layoutStamp && performance.now() - warm.at < 15_000) return warm.promise;
+  const promise = snapshot(document.body, {
     width: window.innerWidth,
     height: window.innerHeight,
-    scale: Math.min(window.devicePixelRatio || 1, 2),
+    // The wave blurs the picture as it bends it, so screen resolution isn't needed and halves the work.
+    scale: 1,
     background: getComputedStyle(document.body).backgroundColor || "#161616",
     force: pictureOverrides,
   }).then((result) => {
     result.canvas.style.cssText = "display:block;width:100%;height:100%";
     return result.canvas;
   }, () => null);
-  return Promise.race([shot, timeout]);
+  warm = { promise, stamp: layoutStamp, at: performance.now() };
+  return promise;
+}
+
+/** The page picture, or null when it isn't ready within `waitMs` of the click. */
+async function pictureOfPage(waitMs: number): Promise<HTMLCanvasElement | null> {
+  const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), waitMs));
+  const picture = await Promise.race([warmPicture(), timeout]);
+  warm = null; // The canvas moves into the overlay; the next opening takes a fresh one.
+  return picture;
 }
 
 const sides = ["top", "right", "bottom", "left"] as const;
