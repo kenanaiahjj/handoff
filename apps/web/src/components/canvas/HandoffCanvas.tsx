@@ -1318,8 +1318,11 @@ export function HandoffCanvas({
           releaseNote: input.releaseNote || undefined,
         }),
       });
-      const payload = await response.json() as { versionId?: string; error?: string };
-      if (!response.ok || !payload.versionId) throw new Error(payload.error ?? "Could not publish this version.");
+      // A crash or timeout can come back without a JSON body; say so plainly instead of a parse error.
+      const payload = await response.json().catch(() => ({})) as { versionId?: string; error?: string };
+      if (!response.ok || !payload.versionId) {
+        throw new Error(payload.error ?? (response.ok ? "Could not publish this version." : `Could not publish this version (error ${response.status}). Try again in a moment.`));
+      }
       await fetch(`${sharingEndpoint}/publish`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1895,6 +1898,7 @@ export function HandoffCanvas({
       {publishDialogOpen && pendingRemovals.length ? (
         <PublishChangesDialog
           defaultVersionLabel={metadata.versions[0]?.versionLabel ?? metadata.versionLabel}
+          takenVersionLabels={metadata.versions.map((version) => version.versionLabel)}
           onClose={() => setPublishDialogOpen(false)}
           onKeep={toggleRemoval}
           onPublish={publishChanges}

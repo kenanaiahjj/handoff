@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  versionLabelBase,
+  suggestedVersionNumber,
   versionLabelMaxLength,
   versionLabelSeparator,
 } from "@/src/lib/version-label";
@@ -16,17 +16,20 @@ type PendingScreen = { id: string; name: string };
 export function PublishChangesDialog({
   removedScreens,
   defaultVersionLabel,
+  takenVersionLabels = [],
   onKeep,
   onClose,
   onPublish,
 }: {
   removedScreens: PendingScreen[];
   defaultVersionLabel: string;
+  /** Labels the handoff's versions already use; each version needs its own. */
+  takenVersionLabels?: string[];
   onKeep: (frameId: string) => void;
   onClose: () => void;
   onPublish: (input: { versionLabel: string; releaseNote: string }) => Promise<string | null>;
 }) {
-  const [versionNumber, setVersionNumber] = useState(() => versionLabelBase(defaultVersionLabel));
+  const [versionNumber, setVersionNumber] = useState(() => suggestedVersionNumber(defaultVersionLabel));
   const [versionName, setVersionName] = useState("");
   const [releaseNote, setReleaseNote] = useState("");
   const [pending, setPending] = useState(false);
@@ -37,6 +40,7 @@ export function PublishChangesDialog({
   const versionLabel = normalizedVersionName && normalizedVersionNumber
     ? `${normalizedVersionNumber}${versionLabelSeparator}${normalizedVersionName}`
     : normalizedVersionNumber;
+  const labelTaken = takenVersionLabels.some((label) => label.trim().toLowerCase() === versionLabel.trim().toLowerCase());
   const versionNameMaxLength = Math.max(0, versionLabelMaxLength - normalizedVersionNumber.length - versionLabelSeparator.length);
 
   function updateVersionNumber(value: string) {
@@ -106,7 +110,11 @@ export function PublishChangesDialog({
             />
           </label>
         </div>
-        <p className="mt-1.5 text-[11px] text-foreground-subtle">Version label: <span className="font-medium text-foreground-muted">{versionLabel || "Add a version number"}</span></p>
+        {labelTaken ? (
+          <p className="mt-1.5 text-[11px] text-danger" role="alert">“{versionLabel}” is already a version in this handoff. Change the number or add a name.</p>
+        ) : (
+          <p className="mt-1.5 text-[11px] text-foreground-subtle">Version label: <span className="font-medium text-foreground-muted">{versionLabel || "Add a version number"}</span></p>
+        )}
 
         <label className="mt-3 block text-[12px] font-medium text-foreground" htmlFor="publish-release-note">Note for reviewers <span className="font-normal text-foreground-subtle">(optional)</span></label>
         <textarea
@@ -136,7 +144,7 @@ export function PublishChangesDialog({
           <button className="h-9 rounded-[9px] px-3.5 text-[13px] font-medium text-foreground-muted hover:text-foreground" disabled={pending} onClick={onClose} type="button">Cancel</button>
           <button
             className="h-9 rounded-[9px] bg-[#ececec] px-4 text-[13px] font-semibold text-[#141414] transition-colors hover:bg-white disabled:opacity-50"
-            disabled={pending || !removedScreens.length || !normalizedVersionNumber || versionLabel.length > versionLabelMaxLength}
+            disabled={pending || labelTaken || !removedScreens.length || !normalizedVersionNumber || versionLabel.length > versionLabelMaxLength}
             onClick={() => void publish()}
             type="button"
           >

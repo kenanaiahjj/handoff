@@ -7,6 +7,7 @@ import { createSnapshotEnvelope, removeFramesFromSnapshot, type SnapshotEnvelope
 import { getHandoff, listHandoffVersions } from "@/src/server/repositories/handoffs";
 import { createHandoffVersion, getVersion, HandoffVersionConflictError, type VersionAssetInput } from "@/src/server/repositories/versions";
 import { requireHandoffAccess, WorkspaceAccessError } from "@/src/server/workspace-access";
+import { isUniqueConstraintViolation } from "@/src/server/db";
 
 /**
  * Large captures (250 MB of JSON) take tens of seconds to verify, merge and store. 300 s is the
@@ -73,20 +74,30 @@ export async function POST(request: Request, context: RemoveScreensRoute) {
     });
 
     const removedNames = result.removed.map((frame) => frame.name);
-    const created = await createHandoffVersion({
-      workspaceId,
-      projectId,
-      handoffId,
-      expectedLatestVersionId: baseVersionId,
-      versionLabel: versionLabel || `${latest.versionLabel} · ${removedNames.length === 1 ? "1 screen" : `${removedNames.length} screens`} removed`,
-      releaseNote: releaseNote || defaultReleaseNote(removedNames),
-      createdBy: actor.userId,
-      snapshot: finalized.data,
-      // createSnapshotEnvelope validated it and computed its hash.
-      snapshotVerified: true,
-      assets,
-      reuseAssetsFromVersionId: baseVersionId,
-    });
+    const label = versionLabel || `${latest.versionLabel} · ${removedNames.length === 1 ? "1 screen" : `${removedNames.length} screens`} removed`;
+    let created: Awaited<ReturnType<typeof createHandoffVersion>>;
+    try {
+      created = await createHandoffVersion({
+        workspaceId,
+        projectId,
+        handoffId,
+        expectedLatestVersionId: baseVersionId,
+        versionLabel: label,
+        releaseNote: releaseNote || defaultReleaseNote(removedNames),
+        createdBy: actor.userId,
+        snapshot: finalized.data,
+        // createSnapshotEnvelope validated it and computed its hash.
+        snapshotVerified: true,
+        assets,
+        reuseAssetsFromVersionId: baseVersionId,
+      });
+    } catch (error) {
+      // Each version in a handoff needs its own label.
+      if (isUniqueConstraintViolation(error) && /version_label/.test(String((error as { constraint?: unknown; message?: unknown }).constraint ?? (error as { message?: unknown }).message ?? ""))) {
+        return Response.json({ error: `“${label}” is already a version in this handoff. Change the number or add a name.` }, { status: 409 });
+      }
+      throw error;
+    }
     await primeCanvasCopy(created.versionId, finalized.data.contentHash, finalized.data);
     storeScreenCopiesLater(workspaceId, created.versionId, finalized.data);
     after(() => notifyNewVersion({ workspaceId, handoffId: created.handoffId, versionId: created.versionId, createdBy: actor.userId }).catch((error) => console.warn("[slack]", error)));

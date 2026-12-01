@@ -8,12 +8,10 @@ import { devVersionReadyEvent, useWaveSettings, waveStyle } from "@/src/componen
 import { showToast } from "@/src/components/shell/Toaster";
 import {
   finalizeVersionLabel,
-  nextVersionLabel,
   releaseNotePreview,
-  startsFromLatest,
-  versionLabelBase,
+  suggestedVersionNumber,
   versionLabelMaxLength,
-  versionLabelStart,
+  versionLabelSeparator,
 } from "@/src/lib/version-label";
 import { ReleaseNoteDialog } from "./release-note-dialog";
 
@@ -157,11 +155,12 @@ export function HandoffSetupForm({ input, mode }: {
   const paneBackground = mode === "project" ? "bg-[var(--workspace-pane)]" : "bg-surface";
   const [handoffId, setHandoffId] = useState(input.initialHandoffId ?? "");
   const [handoffName, setHandoffName] = useState("");
-  const [versionLabel, setVersionLabel] = useState("");
+  /** Null until the person types a number, so the suggestion can follow the picked handoff. */
+  const [versionNumberInput, setVersionNumberInput] = useState<string | null>(null);
+  const [versionName, setVersionName] = useState("");
   const [releaseNote, setReleaseNote] = useState("");
   const [releaseNoteOpen, setReleaseNoteOpen] = useState(false);
   const [fetchedLatest, setFetchedLatest] = useState<{ handoffId: string; label: string | null } | null>(null);
-  const versionLabelRef = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState<"figma" | "upload">("figma");
   const [token, setToken] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
@@ -183,10 +182,18 @@ export function HandoffSetupForm({ input, mode }: {
     : fetchedLatest?.handoffId === handoffId
       ? fetchedLatest.label
       : handoffId === input.initialHandoffId ? input.latestVersionLabel ?? null : null;
-  const latestBase = versionLabelBase(latestVersionLabel);
-  const showLatestSuggestion = Boolean(latestBase) && !startsFromLatest(versionLabel, latestVersionLabel);
-  const nextLabel = nextVersionLabel(latestVersionLabel);
-  const showNextSuggestion = Boolean(nextLabel) && !startsFromLatest(versionLabel, nextLabel);
+  const versionNumber = versionNumberInput ?? suggestedVersionNumber(latestVersionLabel);
+  const normalizedVersionNumber = versionNumber.trim();
+  const normalizedVersionName = versionName.trim();
+  const versionLabel = normalizedVersionNumber && normalizedVersionName
+    ? `${normalizedVersionNumber}${versionLabelSeparator}${normalizedVersionName}`
+    : normalizedVersionNumber;
+  const versionNameMaxLength = Math.max(0, versionLabelMaxLength - normalizedVersionNumber.length - versionLabelSeparator.length);
+
+  function resetVersionLabel() {
+    setVersionNumberInput(null);
+    setVersionName("");
+  }
 
   // While a capture token is showing, watch for the Figma plugin to finish so the form can say so.
   useEffect(() => {
@@ -235,7 +242,7 @@ export function HandoffSetupForm({ input, mode }: {
     setReady(null);
     setToken(null);
     setExpiresAt(null);
-    setVersionLabel("");
+    resetVersionLabel();
     setReleaseNote("");
     setNotice("");
     setErrorMessage("");
@@ -257,16 +264,11 @@ export function HandoffSetupForm({ input, mode }: {
     return () => controller.abort();
   }, [handoffId, input.initialHandoffId, input.latestVersionLabel, input.projectId, input.workspaceId]);
 
-  /** Put a suggested label in the field and leave the cursor at its end, ready for a description. */
-  function applyVersionLabel(start: string) {
+  function updateVersionNumber(value: string) {
     setPendingFinalizeUploadId(null);
-    setVersionLabel(start);
-    requestAnimationFrame(() => {
-      const field = versionLabelRef.current;
-      if (!field) return;
-      field.focus();
-      field.setSelectionRange(start.length, start.length);
-    });
+    setVersionNumberInput(value);
+    const nextNameMaxLength = Math.max(0, versionLabelMaxLength - value.trim().length - versionLabelSeparator.length);
+    setVersionName((current) => current.slice(0, nextNameMaxLength));
   }
 
   async function writeTokenToClipboard(value: string) {
@@ -325,7 +327,7 @@ export function HandoffSetupForm({ input, mode }: {
     const finalVersionLabel = finalizeVersionLabel(versionLabel);
 
     try {
-      if (!finalVersionLabel) throw new Error("Add a version label.");
+      if (!finalVersionLabel) throw new Error("Add a version number.");
       if (pendingFinalizeUploadId) {
         await finalizePackageImport(pendingFinalizeUploadId);
         return;
@@ -453,7 +455,7 @@ export function HandoffSetupForm({ input, mode }: {
           </div>
           {expiresAt ? <p className="mt-2 text-xs text-foreground-subtle">Expires {new Date(expiresAt).toLocaleTimeString()} · use once</p> : null}
           <p className="mt-2 text-xs leading-5 text-foreground-muted">In Figma, load <code className="font-mono text-foreground">integrations/figma-plugin/manifest.json</code> as a development plugin, enter the app URL and token, then select the frames to capture.</p>
-          <button type="button" onClick={() => { setToken(null); setExpiresAt(null); setVersionLabel(""); setReleaseNote(""); setNotice(""); setErrorMessage(""); }} className="mt-4 min-h-10 rounded-control bg-surface-raised px-4 text-xs font-medium text-foreground transition-colors hover:bg-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Hide token</button>
+          <button type="button" onClick={() => { setToken(null); setExpiresAt(null); resetVersionLabel(); setReleaseNote(""); setNotice(""); setErrorMessage(""); }} className="mt-4 min-h-10 rounded-control bg-surface-raised px-4 text-xs font-medium text-foreground transition-colors hover:bg-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Hide token</button>
         </div>
       ) : (
         <form className="mt-5 grid gap-x-3 gap-y-4 sm:grid-cols-2" onSubmit={submit}>
@@ -480,46 +482,48 @@ export function HandoffSetupForm({ input, mode }: {
           ) : null}
 
           <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-foreground-muted" htmlFor="setup-version-label">Version label</label>
-            <input
-              aria-describedby={latestBase ? "setup-version-latest" : undefined}
-              className="mt-2 min-h-11 w-full rounded-control border border-transparent bg-surface-inset px-3 text-sm text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              id="setup-version-label"
-              maxLength={versionLabelMaxLength}
-              name="versionLabel"
-              onChange={(event) => { setPendingFinalizeUploadId(null); setVersionLabel(event.target.value); }}
-              placeholder={latestBase ? `${latestBase} · What changed` : "1.0.0"}
-              ref={versionLabelRef}
-              required
-              value={versionLabel}
-            />
-            {latestBase ? (
-              <div className="mt-2 flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="min-w-0 truncate text-[11px] text-foreground-subtle" id="setup-version-latest">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+              <div className="min-w-0">
+                <label className="block text-xs font-medium text-foreground-muted" htmlFor="setup-version-number">Version number</label>
+                <input
+                  aria-describedby="setup-version-preview"
+                  className="mt-2 min-h-11 w-full rounded-control border border-transparent bg-surface-inset px-3 text-sm text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  id="setup-version-number"
+                  maxLength={versionLabelMaxLength}
+                  name="versionNumber"
+                  onChange={(event) => updateVersionNumber(event.target.value)}
+                  placeholder="1.0.0"
+                  required
+                  value={versionNumber}
+                />
+              </div>
+              <div className="min-w-0">
+                <label className="block text-xs font-medium text-foreground-muted" htmlFor="setup-version-name">
+                  Description <span className="font-normal text-foreground-subtle">(optional)</span>
+                </label>
+                <input
+                  aria-describedby="setup-version-preview"
+                  className="mt-2 min-h-11 w-full rounded-control border border-transparent bg-surface-inset px-3 text-sm text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+                  disabled={!versionNameMaxLength}
+                  id="setup-version-name"
+                  maxLength={versionNameMaxLength}
+                  name="versionName"
+                  onChange={(event) => { setPendingFinalizeUploadId(null); setVersionName(event.target.value); }}
+                  placeholder="Added schedules"
+                  value={versionName}
+                />
+              </div>
+            </div>
+            <div className="mt-2 flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-foreground-subtle" id="setup-version-preview">
+              <span className="min-w-0 truncate">
+                Saved as <span className="font-medium text-foreground-muted">{versionLabel || "Add a version number"}</span>
+              </span>
+              {latestVersionLabel ? (
+                <span className="ml-auto min-w-0 truncate">
                   Latest: <span className="text-foreground-muted">{latestVersionLabel}</span>
                 </span>
-                <span className="ml-auto flex shrink-0 gap-1.5">
-                  {showLatestSuggestion ? (
-                    <button
-                      className="dial-button min-h-7 rounded-full px-2.5 text-[11px]"
-                      onClick={() => applyVersionLabel(versionLabelStart(latestVersionLabel))}
-                      type="button"
-                    >
-                      Start from {latestBase}
-                    </button>
-                  ) : null}
-                  {showNextSuggestion && nextLabel ? (
-                    <button
-                      className="dial-button min-h-7 rounded-full px-2.5 text-[11px]"
-                      onClick={() => applyVersionLabel(nextLabel)}
-                      type="button"
-                    >
-                      Next: {nextLabel}
-                    </button>
-                  ) : null}
-                </span>
-              </div>
-            ) : null}
+              ) : null}
+            </div>
           </div>
 
           <div className="sm:col-span-2">

@@ -30,6 +30,20 @@ export function nextVersionLabel(latestLabel: string | null | undefined) {
   return `${base.slice(0, base.length - whole.length)}${bumped}${tail}`;
 }
 
+/**
+ * The version number to suggest for a new version: the latest's leading version number with its last
+ * part bumped. Unlike nextVersionLabel it ignores words after the number, so a latest label written
+ * without the separator ("2.0.5 required fields") still suggests "2.0.6". Falls back to
+ * nextVersionLabel when the label doesn't start with a number.
+ */
+export function suggestedVersionNumber(latestLabel: string | null | undefined) {
+  const base = versionLabelBase(latestLabel);
+  const leading = /^(v?)(\d+(?:\.\d+)*)/i.exec(base);
+  if (!leading) return nextVersionLabel(base) ?? "";
+  const [, prefix, number] = leading;
+  return prefix + (nextVersionLabel(number) ?? number);
+}
+
 /** True when the label already begins with the latest version's base, so there is nothing to suggest. */
 export function startsFromLatest(label: string, latestLabel: string | null | undefined) {
   const base = versionLabelBase(latestLabel);

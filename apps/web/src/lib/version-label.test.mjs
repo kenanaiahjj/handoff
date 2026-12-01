@@ -5,6 +5,7 @@ import {
   nextVersionLabel,
   releaseNotePreview,
   startsFromLatest,
+  suggestedVersionNumber,
   versionLabelBase,
   versionLabelStart,
 } from "./version-label.ts";
@@ -58,4 +59,13 @@ test("releaseNotePreview flattens and shortens the note", () => {
   const preview = releaseNotePreview(long, 20);
   assert.equal(preview.length, 20);
   assert.ok(preview.endsWith("…"));
+});
+
+test("suggestedVersionNumber bumps the leading version number and ignores trailing words", () => {
+  assert.equal(suggestedVersionNumber("2.0.5 required fields - Capture Fix"), "2.0.6");
+  assert.equal(suggestedVersionNumber("2.0.5 · Schedules - edits"), "2.0.6");
+  assert.equal(suggestedVersionNumber("v1.9"), "v1.10");
+  assert.equal(suggestedVersionNumber("Sprint 4"), "Sprint 5");
+  assert.equal(suggestedVersionNumber("Final"), "");
+  assert.equal(suggestedVersionNumber(null), "");
 });
