@@ -152,9 +152,11 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
           versionHrefPrefix={routePath}
           mcp={{ projectId, handoffId, handoffName: handoff.name, integrationsHref: `/integrations` }}
         />
-        {canManageHandoffs ? <HandoffSetupForm mode="handoff" input={{ workspaceId, projectId, handoffs: [{ id: handoffId, name: handoff.name }], initialHandoffId: handoffId, latestVersionLabel: versions[0]?.versionLabel ?? null }} /> : null}
       </div>
     ) : null,
+    addVersion: canManageHandoffs
+      ? <HandoffSetupForm mode="handoff" input={{ workspaceId, projectId, handoffs: [{ id: handoffId, name: handoff.name }], initialHandoffId: handoffId, latestVersionLabel: versions[0]?.versionLabel ?? null }} />
+      : null,
   };
 
   // Phone swipe view: each screen's render, flagged when new or changed since the previous version.

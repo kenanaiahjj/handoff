@@ -17,6 +17,8 @@ import { ReleaseNoteDialog } from "./release-note-dialog";
 
 type ReadyVersion = { handoffId: string; versionId: string; label: string; via: "figma" | "upload"; newHandoff: boolean };
 
+/** Snapshot uploads are hidden for now: every version comes from the Figma plugin. Flip to bring the option back. */
+const snapshotUploadEnabled = false;
 const uploadHint = "Upload a structured ZIP package for exact layout data, or a PNG, JPEG, WebP, or SVG render for visual-only review.";
 type HandoffTarget = { id: string; name: string };
 type PackageUploadIntent = {
@@ -152,7 +154,7 @@ export function HandoffSetupForm({ input, mode }: {
 }) {
   const router = useRouter();
   // The wave pictures both views, so each needs the pane's own opaque background.
-  const paneBackground = mode === "project" ? "bg-[var(--workspace-pane)]" : "bg-surface";
+  const paneBackground = mode === "project" ? "bg-[var(--workspace-pane)]" : "bg-[#121212]";
   const [handoffId, setHandoffId] = useState(input.initialHandoffId ?? "");
   const [handoffName, setHandoffName] = useState("");
   /** Null until the person types a number, so the suggestion can follow the picked handoff. */
@@ -172,6 +174,7 @@ export function HandoffSetupForm({ input, mode }: {
   /** Set once the new version exists (upload finalized, or the Figma plugin finished): the wave reveals it. */
   const [ready, setReady] = useState<ReadyVersion | null>(null);
   const [tokenLabel, setTokenLabel] = useState("");
+  const [tokenCopied, setTokenCopied] = useState(false);
   const wave = useWaveSettings();
   const submitRef = useRef<HTMLButtonElement>(null);
   const copyTokenRef = useRef<HTMLButtonElement>(null);
@@ -280,11 +283,26 @@ export function HandoffSetupForm({ input, mode }: {
     }
   }
 
+  function flashTokenCopied() {
+    setTokenCopied(true);
+    window.setTimeout(() => setTokenCopied(false), 1800);
+  }
+
   async function copyToken() {
     if (!token) return;
     setErrorMessage("");
-    if (await writeTokenToClipboard(token)) setNotice("Capture token copied. Paste it into the Figma plugin now.");
+    if (await writeTokenToClipboard(token)) flashTokenCopied();
     else setErrorMessage("Clipboard access was blocked. Select the token and copy it manually.");
+  }
+
+  function discardToken() {
+    setToken(null);
+    setExpiresAt(null);
+    setTokenCopied(false);
+    resetVersionLabel();
+    setReleaseNote("");
+    setNotice("");
+    setErrorMessage("");
   }
 
   async function finalizePackageImport(uploadId: string) {
@@ -353,9 +371,7 @@ export function HandoffSetupForm({ input, mode }: {
         setExpiresAt(result.expiresAt);
         const copied = await writeTokenToClipboard(result.token);
         showToast(copied ? "Capture token copied" : "Capture token created");
-        setNotice(copied
-          ? "Capture token copied. Paste it into the Figma plugin. It expires in one hour and works once."
-          : "Token created, but automatic copying was blocked. Use Copy token or select it and copy it manually. It expires in one hour and works once.");
+        if (copied) flashTokenCopied();
         return;
       }
 
@@ -392,22 +408,26 @@ export function HandoffSetupForm({ input, mode }: {
     }
   }
 
+  const compact = mode === "handoff";
+  const label = "block text-[12px] font-medium text-foreground";
+  const field = "mt-1.5 h-10 w-full rounded-[9px] border border-white/[0.08] bg-white/[0.03] px-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-foreground-subtle/70 hover:border-white/[0.12] focus:border-white/25 focus:bg-white/[0.045] disabled:opacity-50";
+  const expiresTime = expiresAt ? new Date(expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
+
   return (
     <section
-      aria-labelledby="handoff-setup-title"
-      className={mode === "project"
-        ? "workspace-pane p-5"
-        : "rounded-panel bg-surface p-3"}
+      aria-label={compact ? "Add a version" : undefined}
+      aria-labelledby={compact ? undefined : "handoff-setup-title"}
+      className={compact ? "" : "workspace-pane p-5"}
     >
-      <h2 className={mode === "project" ? "text-[15px] font-semibold tracking-[-0.01em] text-foreground" : "text-[12px] font-semibold text-foreground"} id="handoff-setup-title">
-        {mode === "project" ? "Start a handoff" : "Add a version"}
-      </h2>
-      <p className={mode === "project" ? "mt-2 text-[13px] leading-5 text-foreground-muted" : "mb-3 mt-1 text-[10px] leading-4 text-foreground-subtle"}>
-        {mode === "project" ? "Create a new handoff or add a version. Capture from Figma or upload a snapshot." : "Capture an update from Figma or upload a snapshot."}
-      </p>
+      {compact ? null : (
+        <>
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-foreground" id="handoff-setup-title">Start a handoff</h2>
+          <p className="mt-2 text-[13px] leading-5 text-foreground-muted">Create a new handoff or add a version. Capture from Figma or upload a snapshot.</p>
+        </>
+      )}
 
       {/* Capturing needs Figma's desktop plugin and uploads need its exported file, so phones get a pointer instead. */}
-      <p className={"phone-only rounded-control bg-surface-inset text-foreground-muted " + (mode === "project" ? "mt-5 px-3.5 py-3 text-[13px] leading-5" : "px-3 py-2.5 text-[11px] leading-4")}>
+      <p className="phone-only mt-4 rounded-[10px] bg-white/[0.03] px-3.5 py-3 text-[12px] leading-5 text-foreground-muted ring-1 ring-inset ring-white/[0.06]">
         Adding a version needs Figma on a computer. Open this page there to capture screens or upload a snapshot.
       </p>
       <div className="phone-hidden">
@@ -416,7 +436,7 @@ export function HandoffSetupForm({ input, mode }: {
         live={false}
         onFinish={(revealed) => { if (revealed) openCanvasRef.current?.focus({ preventScroll: true }); }}
         palette={wave.palette}
-          waveStyle={waveStyle}
+        waveStyle={waveStyle}
         reducedMotion={wave.reducedMotion}
         revealed={Boolean(ready)}
         revealedContent={ready ? (
@@ -447,47 +467,114 @@ export function HandoffSetupForm({ input, mode }: {
       >
       <div className={"h-full " + paneBackground}>
       {token ? (
-        <div className="mt-5">
-          <label className="block text-xs font-medium text-foreground-muted" htmlFor="figma-capture-token">One-time capture token</label>
-          <div className="mt-2 flex gap-2">
-            <input id="figma-capture-token" readOnly value={token} className="min-h-11 min-w-0 flex-1 rounded-control border border-transparent bg-surface-inset px-3 font-mono text-xs text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" />
-            <button type="button" onClick={() => void copyToken()} ref={copyTokenRef} className="capture-primary-action min-h-11 rounded-control px-4 text-xs font-semibold">Copy token</button>
+        <div className="mt-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="text-[13px] font-semibold text-foreground">Paste this token in the Figma plugin</p>
+            {tokenLabel ? (
+              <span className="shrink-0 truncate rounded-full bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium text-foreground-muted ring-1 ring-inset ring-white/[0.08]" title={tokenLabel}>
+                {tokenLabel}
+              </span>
+            ) : null}
           </div>
-          {expiresAt ? <p className="mt-2 text-xs text-foreground-subtle">Expires {new Date(expiresAt).toLocaleTimeString()} · use once</p> : null}
-          <p className="mt-2 text-xs leading-5 text-foreground-muted">In Figma, load <code className="font-mono text-foreground">integrations/figma-plugin/manifest.json</code> as a development plugin, enter the app URL and token, then select the frames to capture.</p>
-          <button type="button" onClick={() => { setToken(null); setExpiresAt(null); resetVersionLabel(); setReleaseNote(""); setNotice(""); setErrorMessage(""); }} className="mt-4 min-h-10 rounded-control bg-surface-raised px-4 text-xs font-medium text-foreground transition-colors hover:bg-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Hide token</button>
+
+          <div className="mt-3 flex items-center gap-1.5 rounded-[12px] bg-black/50 p-1.5 ring-1 ring-inset ring-white/[0.08]">
+            <input
+              aria-label="One-time capture token"
+              className="h-10 min-w-0 flex-1 bg-transparent px-2.5 font-mono text-[13px] tracking-[0.03em] text-foreground outline-none selection:bg-[#ff8a3d]/30"
+              id="figma-capture-token"
+              onFocus={(event) => event.currentTarget.select()}
+              readOnly
+              value={token}
+            />
+            <button
+              className="capture-primary-action flex h-10 shrink-0 items-center gap-1.5 !rounded-[9px] px-3.5 text-[12px]"
+              onClick={() => void copyToken()}
+              ref={copyTokenRef}
+              type="button"
+            >
+              {tokenCopied ? (
+                <svg aria-hidden="true" className="size-3.5" fill="none" viewBox="0 0 16 16"><path d="m3.5 8.2 2.8 2.8 6.2-6.2" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" /></svg>
+              ) : (
+                <svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.4" viewBox="0 0 16 16"><rect height="9" rx="1.75" width="9" x="5" y="5" /><path d="M11 5V3.75A1.75 1.75 0 0 0 9.25 2h-5.5A1.75 1.75 0 0 0 2 3.75v5.5A1.75 1.75 0 0 0 3.75 11H5" /></svg>
+              )}
+              <span aria-live="polite">{tokenCopied ? "Copied" : "Copy"}</span>
+            </button>
+          </div>
+          <p className="mt-2 flex items-center gap-1.5 px-0.5 text-[11px] text-foreground-subtle tabular-nums">
+            Works once{expiresTime ? <><span aria-hidden="true">·</span>Expires at {expiresTime}</> : null}
+          </p>
+
+          <ol className="mt-4 space-y-2.5 rounded-[12px] bg-white/[0.025] p-3.5 ring-1 ring-inset ring-white/[0.06]">
+            {[
+              "Open the Asbir Handoff plugin in Figma",
+              "Paste the token when it asks for one",
+              "Select frames or sections, then capture",
+            ].map((step, index) => (
+              <li className="flex items-center gap-2.5 text-[12px] text-foreground-muted" key={step}>
+                <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-full bg-white/[0.06] text-[10.5px] font-semibold text-foreground tabular-nums">{index + 1}</span>
+                {step}
+              </li>
+            ))}
+          </ol>
+
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/[0.06] pt-3.5">
+            <p className="flex min-w-0 items-center gap-2 text-[12px] text-foreground-muted" role="status">
+              <span aria-hidden="true" className="relative flex size-2 shrink-0">
+                <span className="absolute inset-0 animate-ping rounded-full bg-[#ff8a3d]/60 motion-reduce:animate-none" />
+                <span className="relative size-2 rounded-full bg-[#ff8a3d]" />
+              </span>
+              <span className="truncate">Waiting for Figma…</span>
+            </p>
+            <button
+              className="shrink-0 rounded-[8px] px-2.5 py-1.5 text-[12px] font-medium text-foreground-subtle transition-colors hover:bg-white/[0.06] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/50"
+              onClick={discardToken}
+              type="button"
+            >
+              Start over
+            </button>
+          </div>
+          {errorMessage ? <p className="mt-3 text-[12px] text-warning" role="alert">{errorMessage}</p> : null}
         </div>
       ) : (
-        <form className="mt-5 grid gap-x-3 gap-y-4 sm:grid-cols-2" onSubmit={submit}>
+        <form className="mt-4 grid gap-4" onSubmit={submit}>
           {mode === "project" && input.handoffs.length ? (
-            <label className="block text-xs font-medium text-foreground-muted sm:col-span-2" htmlFor="handoff-destination">
+            <label className={label} htmlFor="handoff-destination">
               Handoff
-              <select id="handoff-destination" value={handoffId} onChange={(event) => { setPendingFinalizeUploadId(null); setHandoffId(event.target.value); }} className="mt-2 min-h-11 w-full rounded-control border border-transparent bg-surface-inset px-3 text-sm text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+              <select id="handoff-destination" value={handoffId} onChange={(event) => { setPendingFinalizeUploadId(null); setHandoffId(event.target.value); }} className={field}>
                 <option value="">New handoff</option>
                 {input.handoffs.map((handoff) => <option key={handoff.id} value={handoff.id}>{handoff.name}</option>)}
               </select>
             </label>
-          ) : mode === "handoff" ? (
-            <div className="sm:col-span-2">
-              <span className="block text-xs font-medium text-foreground-muted">Handoff</span>
-              <p className="mt-2 rounded-control border border-transparent bg-surface-inset px-3 py-3 text-sm text-foreground">{input.handoffs.find((handoff) => handoff.id === handoffId)?.name ?? "Current handoff"}</p>
-            </div>
           ) : null}
 
           {isNewHandoff ? (
-            <label className="block text-xs font-medium text-foreground-muted sm:col-span-2" htmlFor="setup-handoff-name">
+            <label className={label} htmlFor="setup-handoff-name">
               Handoff name
-              <input id="setup-handoff-name" name="handoffName" value={handoffName} onChange={(event) => { setPendingFinalizeUploadId(null); setHandoffName(event.target.value); }} required maxLength={100} placeholder="Checkout redesign" className="mt-2 min-h-11 w-full rounded-control border border-transparent bg-surface-inset px-3 text-sm text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" />
+              <input id="setup-handoff-name" name="handoffName" value={handoffName} onChange={(event) => { setPendingFinalizeUploadId(null); setHandoffName(event.target.value); }} required maxLength={100} placeholder="Checkout redesign" className={field} />
             </label>
           ) : null}
 
-          <div className="sm:col-span-2">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          {snapshotUploadEnabled ? <div aria-label="Version source" className="dial-segmented grid w-full grid-cols-2" role="group">
+            {(["figma", "upload"] as const).map((option) => (
+              <button
+                aria-pressed={source === option}
+                className="min-h-9 px-2 text-[12.5px]"
+                key={option}
+                onClick={() => { setPendingFinalizeUploadId(null); setSource(option); setErrorMessage(""); setNotice(""); }}
+                type="button"
+              >
+                {option === "figma" ? "Capture from Figma" : "Upload snapshot"}
+              </button>
+            ))}
+          </div> : null}
+
+          <div>
+            <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2.5">
               <div className="min-w-0">
-                <label className="block text-xs font-medium text-foreground-muted" htmlFor="setup-version-number">Version number</label>
+                <label className={label} htmlFor="setup-version-number">Version</label>
                 <input
                   aria-describedby="setup-version-preview"
-                  className="mt-2 min-h-11 w-full rounded-control border border-transparent bg-surface-inset px-3 text-sm text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className={field + " tabular-nums"}
                   id="setup-version-number"
                   maxLength={versionLabelMaxLength}
                   name="versionNumber"
@@ -498,12 +585,12 @@ export function HandoffSetupForm({ input, mode }: {
                 />
               </div>
               <div className="min-w-0">
-                <label className="block text-xs font-medium text-foreground-muted" htmlFor="setup-version-name">
+                <label className={label} htmlFor="setup-version-name">
                   Description <span className="font-normal text-foreground-subtle">(optional)</span>
                 </label>
                 <input
                   aria-describedby="setup-version-preview"
-                  className="mt-2 min-h-11 w-full rounded-control border border-transparent bg-surface-inset px-3 text-sm text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+                  className={field}
                   disabled={!versionNameMaxLength}
                   id="setup-version-name"
                   maxLength={versionNameMaxLength}
@@ -514,97 +601,78 @@ export function HandoffSetupForm({ input, mode }: {
                 />
               </div>
             </div>
-            <div className="mt-2 flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-foreground-subtle" id="setup-version-preview">
+            <div className="mt-2 flex min-w-0 items-center gap-3 text-[11px] text-foreground-subtle" id="setup-version-preview">
               <span className="min-w-0 truncate">
-                Saved as <span className="font-medium text-foreground-muted">{versionLabel || "Add a version number"}</span>
+                Saved as <span className="font-medium text-foreground-muted">{versionLabel || "—"}</span>
               </span>
               {latestVersionLabel ? (
-                <span className="ml-auto min-w-0 truncate">
-                  Latest: <span className="text-foreground-muted">{latestVersionLabel}</span>
+                <span className="ml-auto min-w-0 shrink truncate text-right" title={latestVersionLabel}>
+                  Latest {latestVersionLabel}
                 </span>
               ) : null}
             </div>
           </div>
 
-          <div className="sm:col-span-2">
-            {releaseNote ? (
-              <div className="flex items-start gap-3 rounded-control bg-surface-inset px-3 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <span className="block text-xs font-medium text-foreground-muted">Release note</span>
-                  <p className="mt-0.5 truncate text-[13px] text-foreground" title={releaseNote}>{releaseNotePreview(releaseNote)}</p>
-                </div>
-                <button
-                  aria-haspopup="dialog"
-                  className="dial-button min-h-8 shrink-0 px-3 text-xs"
-                  onClick={() => setReleaseNoteOpen(true)}
-                  type="button"
-                >
-                  Edit<span className="sr-only"> release note</span>
-                </button>
-                <button
-                  className="dial-button min-h-8 shrink-0 px-3 text-xs"
-                  onClick={() => { setPendingFinalizeUploadId(null); setReleaseNote(""); }}
-                  type="button"
-                >
-                  Remove<span className="sr-only"> release note</span>
-                </button>
+          {releaseNote ? (
+            <div className="flex items-start gap-3 rounded-[10px] bg-white/[0.03] px-3 py-2.5 ring-1 ring-inset ring-white/[0.08]">
+              <div className="min-w-0 flex-1">
+                <span className="block text-[11px] font-medium text-foreground-subtle">Release note</span>
+                <p className="mt-0.5 truncate text-[12.5px] text-foreground" title={releaseNote}>{releaseNotePreview(releaseNote)}</p>
               </div>
-            ) : (
-              <button
-                aria-haspopup="dialog"
-                className="dial-button min-h-10 w-full justify-start px-3 text-xs"
-                onClick={() => setReleaseNoteOpen(true)}
-                type="button"
-              >
-                <svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" /></svg>
-                Add release note
-                <span className="font-normal text-foreground-subtle">(optional)</span>
+              <button aria-haspopup="dialog" className="shrink-0 rounded-[7px] px-2 py-1 text-[12px] text-foreground-muted hover:bg-white/[0.06] hover:text-foreground" onClick={() => setReleaseNoteOpen(true)} type="button">
+                Edit<span className="sr-only"> release note</span>
               </button>
-            )}
-          </div>
-
-          <fieldset className="sm:col-span-2">
-            <legend className="mb-2 text-xs font-medium text-foreground-muted">Version source</legend>
-            <div aria-label="Version source" className="dial-segmented grid w-full grid-cols-2" role="group">
-              {(["figma", "upload"] as const).map((option) => (
-                <button
-                  aria-pressed={source === option}
-                  className="min-h-9 px-2 text-[13px]"
-                  key={option}
-                  onClick={() => { setPendingFinalizeUploadId(null); setSource(option); setErrorMessage(""); setNotice(""); }}
-                  type="button"
-                >
-                  {option === "figma" ? "Capture from Figma" : "Upload snapshot"}
-                </button>
-              ))}
+              <button className="shrink-0 rounded-[7px] px-2 py-1 text-[12px] text-foreground-subtle hover:bg-white/[0.06] hover:text-foreground" onClick={() => { setPendingFinalizeUploadId(null); setReleaseNote(""); }} type="button">
+                Remove<span className="sr-only"> release note</span>
+              </button>
             </div>
-          </fieldset>
+          ) : (
+            <button
+              aria-haspopup="dialog"
+              className="flex h-10 w-full items-center gap-2 rounded-[9px] border border-dashed border-white/[0.12] px-3 text-left text-[12.5px] text-foreground-muted transition-colors hover:border-white/20 hover:bg-white/[0.025] hover:text-foreground"
+              onClick={() => setReleaseNoteOpen(true)}
+              type="button"
+            >
+              <svg aria-hidden="true" className="size-3.5 text-foreground-subtle" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" viewBox="0 0 16 16"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
+              Add a release note
+              <span className="ml-auto text-[11px] text-foreground-subtle">Optional</span>
+            </button>
+          )}
 
           {source === "upload" ? (
-            <label className="block text-xs font-medium text-foreground-muted sm:col-span-2" htmlFor="setup-snapshot-file">
+            <label className={label} htmlFor="setup-snapshot-file">
               Snapshot file
               <input
                 accept=".zip,.png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml,application/zip"
                 aria-describedby="setup-upload-hint"
-                className="mt-2 block min-h-11 w-full rounded-control border border-transparent bg-surface-inset px-3 py-2 text-sm text-foreground file:mr-3 file:rounded-full file:border-0 file:bg-surface-raised file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground"
+                className="mt-1.5 block w-full rounded-[9px] border border-white/[0.08] bg-white/[0.03] px-2 py-2 text-[12.5px] text-foreground-muted file:mr-3 file:rounded-[7px] file:border-0 file:bg-white/[0.08] file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-foreground hover:file:bg-white/[0.12]"
                 id="setup-snapshot-file"
                 name="file"
                 onChange={() => setPendingFinalizeUploadId(null)}
                 required
                 type="file"
               />
-              <span className="mt-2 block text-xs leading-5 text-foreground-muted" id="setup-upload-hint">{uploadHint}</span>
+              <span className="mt-1.5 block text-[11px] font-normal leading-4 text-foreground-subtle" id="setup-upload-hint">{uploadHint}</span>
             </label>
-          ) : (
-            <p className="rounded-control bg-surface-raised px-3 py-3 text-xs leading-5 text-foreground-muted sm:col-span-2">Create a short-lived token, then use the Figma plugin to capture selected frames and their inspectable properties.</p>
-          )}
+          ) : null}
 
-          {errorMessage ? <p className="text-xs text-danger sm:col-span-2" role="alert">{errorMessage}</p> : null}
-          {pending && uploadProgress !== null ? <p className="text-xs text-foreground-muted sm:col-span-2" role="status">Uploading directly to Storage: {Math.round(uploadProgress * 100)}%</p> : null}
-          <div className="sm:col-span-2">
-            <button className="capture-primary-action min-h-12 w-full rounded-control px-4 text-sm font-semibold disabled:opacity-60" disabled={pending} ref={submitRef} type="submit">
-              {pending ? source === "figma" ? "Creating token…" : "Uploading…" : pendingFinalizeUploadId ? "Retry finalization" : source === "figma" ? "Create Figma capture token" : handoffId ? "Add version" : "Create handoff"}
+          {errorMessage ? <p className="text-[12px] text-danger" role="alert">{errorMessage}</p> : null}
+          {pending && uploadProgress !== null ? (
+            <div className="space-y-1.5" role="status">
+              <div className="h-1 overflow-hidden rounded-full bg-white/[0.06]">
+                <div className="h-full rounded-full bg-[#ff8a3d] transition-[width] duration-200" style={{ width: `${Math.round(uploadProgress * 100)}%` }} />
+              </div>
+              <p className="text-[11px] text-foreground-subtle tabular-nums">Uploading… {Math.round(uploadProgress * 100)}%</p>
+            </div>
+          ) : null}
+
+          <div>
+            <button className="capture-primary-action h-11 w-full px-4 text-[13px] font-semibold disabled:opacity-60" disabled={pending} ref={submitRef} type="submit">
+              {pending ? source === "figma" ? "Creating token…" : "Uploading…" : pendingFinalizeUploadId ? "Retry finalization" : source === "figma" ? "Create capture token" : handoffId ? "Upload version" : "Create handoff"}
             </button>
+            {source === "figma" ? (
+              <p className="mt-2 text-center text-[11px] text-foreground-subtle">You&apos;ll get a one-time token to paste into the Figma plugin.</p>
+            ) : null}
           </div>
         </form>
       )}
@@ -619,9 +687,7 @@ export function HandoffSetupForm({ input, mode }: {
           }}
         />
       ) : null}
-      {errorMessage && token ? <p className="mt-3 text-xs text-warning" role="alert">{errorMessage}</p> : null}
-      {notice ? <p className="mt-3 text-xs leading-5 text-success" role="status">{notice}</p> : null}
-      {token && !ready ? <p className="mt-3 flex items-center gap-2 text-xs text-foreground-subtle"><span aria-hidden="true" className="size-1.5 animate-pulse rounded-full bg-[#ff8a3d]" />Waiting for the capture from Figma…</p> : null}
+      {notice && !token ? <p className="mt-3 text-[12px] leading-5 text-success" role="status">{notice}</p> : null}
       </div>
       </DistortionWave>
       </div>

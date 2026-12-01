@@ -144,9 +144,12 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
                 {handoffs.map((handoff) => {
                   const previewKey = previewKeys.get(handoff.id);
                   const isNew = newness.get(handoff.id)?.isNew;
+                  // Only states worth noticing get a chip: workspace-only sharing is the default, so it shows nothing.
                   const status = !handoff.publishedVersionId
                     ? { label: "Not published", tone: "draft" }
-                    : { label: handoff.sharingMode === "anyone" ? "Anyone with link" : handoff.sharingMode === "invited" ? "Only invited" : "Workspace", tone: "live" };
+                    : handoff.sharingMode === "anyone" ? { label: "Anyone with link", tone: "live" }
+                    : handoff.sharingMode === "invited" ? { label: "Only invited", tone: "live" }
+                    : null;
                   return (
                     <li key={handoff.id}>
                       <article className="handoff-card group relative flex h-full flex-col overflow-hidden">
@@ -157,13 +160,17 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
                           ) : (
                             <span className="absolute inset-0 grid place-items-center text-[12px] text-foreground-subtle">No screens yet</span>
                           )}
-                          <span className="absolute left-2.5 top-2.5 flex items-center gap-1.5">
-                            <span className="handoff-card-status" data-tone={status.tone}>
-                              <span aria-hidden="true" className="handoff-card-status-dot" />
-                              {status.label}
+                          {status || isNew ? (
+                            <span className="absolute left-2.5 top-2.5 flex items-center gap-1.5">
+                              {status ? (
+                                <span className="handoff-card-status" data-tone={status.tone}>
+                                  <span aria-hidden="true" className="handoff-card-status-dot" />
+                                  {status.label}
+                                </span>
+                              ) : null}
+                              {isNew ? <NewVersionBadge /> : null}
                             </span>
-                            {isNew ? <NewVersionBadge /> : null}
-                          </span>
+                          ) : null}
                         </div>
                         <div className="flex flex-1 items-end gap-3 px-4 pb-3.5 pt-3">
                           <div className="min-w-0 flex-1">

@@ -21,6 +21,7 @@ import { CanvasAnnotationsPanel, type CanvasAnnotationRecord } from "./CanvasAnn
 import { McpConnectionPanel } from "./McpConnectionPanel";
 import { CanvasShortcuts } from "./CanvasShortcuts";
 import { PublishChangesDialog } from "./PublishChangesDialog";
+import { AddVersionButton } from "./AddVersionDialog";
 import { ChangesIcon, CommentIcon, CompareIcon, CursorIcon, GridIcon, HandIcon, InspectIcon, KeyboardIcon, MarqueeIcon, EyedropperIcon, PenIcon, MoreIcon, InfoIcon, NoteIcon, OutlineIcon, PanelLeftIcon, PanelRightIcon, VersionIcon } from "./canvas-icons";
 import { mergeMarqueeSelection } from "./canvas-marquee";
 import { ScreenSelectionBar } from "./ScreenSelectionBar";
@@ -90,7 +91,10 @@ export type ReviewMetadata = {
   features: RoleFeatureFlags;
 };
 
-export type ReviewDockPanels = Partial<Record<"version", ReactNode>>;
+export type ReviewDockPanels = Partial<Record<"version", ReactNode>> & {
+  /** The add-version form, for owners and designers: opened from "Add version" in the toolbar. */
+  addVersion?: ReactNode;
+};
 
 type HandoffCanvasProps = {
   frames: CanvasFrameOption[];
@@ -1798,6 +1802,7 @@ export function HandoffCanvas({
               viewers={presence.viewers}
             />
           </div>
+          {dockPanels.addVersion ? <AddVersionButton form={dockPanels.addVersion} handoffName={metadata.handoffName} /> : null}
           {/* Rendered before the viewport is ready too, so the toolbar doesn't jump when it mounts. */}
           <CanvasToolbar
             scale={viewportControls?.scale ?? null}
