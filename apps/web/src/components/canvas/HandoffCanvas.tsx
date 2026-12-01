@@ -731,7 +731,7 @@ export function HandoffCanvas({
 
   const refreshAnnotations = useCallback(async () => {
     const response = await fetch(annotationsEndpoint, { cache: "no-store" });
-    const payload = await response.json() as AnnotationPayload | { error?: string };
+    const payload = await response.json().catch(() => ({})) as AnnotationPayload | { error?: string };
     if (!response.ok || !("annotations" in payload)) {
       throw new Error("error" in payload ? payload.error ?? "Could not load canvas notes." : "Could not load canvas notes.");
     }
@@ -742,7 +742,7 @@ export function HandoffCanvas({
     const controller = new AbortController();
     fetch(commentsEndpoint, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const payload = await response.json() as CommentPayload | { error?: string };
+        const payload = await response.json().catch(() => ({})) as CommentPayload | { error?: string };
         if (!response.ok || !("comments" in payload)) {
           throw new Error("error" in payload ? payload.error ?? "Could not load comments." : "Could not load comments.");
         }
@@ -757,18 +757,26 @@ export function HandoffCanvas({
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(annotationsEndpoint, { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        const payload = await response.json() as AnnotationPayload | { error?: string };
-        if (!response.ok || !("annotations" in payload)) {
-          throw new Error("error" in payload ? payload.error ?? "Could not load canvas notes." : "Could not load canvas notes.");
-        }
+    // A failed request can come back with an empty or HTML body (a timeout, or mid-deploy), so the body
+    // is read leniently and the load is tried once more before showing an error.
+    const load = async (attempt: number): Promise<void> => {
+      const response = await fetch(annotationsEndpoint, { cache: "no-store", signal: controller.signal });
+      const payload = await response.json().catch(() => ({})) as AnnotationPayload | { error?: string };
+      if (response.ok && "annotations" in payload) {
         setAnnotations(payload.annotations);
-      })
-      .catch((cause: unknown) => {
-        if (cause instanceof DOMException && cause.name === "AbortError") return;
-        setAnnotationError(cause instanceof Error ? cause.message : "Could not load canvas notes.");
-      });
+        setAnnotationError(null);
+        return;
+      }
+      if (attempt === 0 && response.status >= 500) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+        return load(1);
+      }
+      throw new Error(("error" in payload && payload.error) || "Couldn’t load canvas notes. Reload to try again.");
+    };
+    load(0).catch((cause: unknown) => {
+      if (cause instanceof DOMException && cause.name === "AbortError") return;
+      setAnnotationError(cause instanceof Error ? cause.message : "Couldn’t load canvas notes. Reload to try again.");
+    });
     return () => controller.abort();
   }, [annotationsEndpoint]);
 
@@ -1421,7 +1429,7 @@ export function HandoffCanvas({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...point, title, body }),
     });
-    const payload = await response.json() as { annotation?: CanvasAnnotationRecord; error?: string };
+    const payload = await response.json().catch(() => ({})) as { annotation?: CanvasAnnotationRecord; error?: string };
     if (!response.ok || !payload.annotation) throw new Error(payload.error ?? "Could not save the canvas note.");
     setAnnotations((current) => [...current, payload.annotation!]);
     setSelectedAnnotationId(payload.annotation.id);
@@ -1435,7 +1443,7 @@ export function HandoffCanvas({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title, body }),
     });
-    const payload = await response.json() as { error?: string };
+    const payload = await response.json().catch(() => ({})) as { error?: string };
     if (!response.ok) throw new Error(payload.error ?? "Could not update the canvas note.");
     setAnnotations((current) => current.map((annotation) => annotation.id === annotationId ? { ...annotation, title, body } : annotation));
     setAnnotationError(null);
@@ -1443,7 +1451,7 @@ export function HandoffCanvas({
 
   async function deleteAnnotation(annotationId: string) {
     const response = await fetch(`${annotationsEndpoint}/${encodeURIComponent(annotationId)}`, { method: "DELETE" });
-    const payload = await response.json() as { error?: string };
+    const payload = await response.json().catch(() => ({})) as { error?: string };
     if (!response.ok) throw new Error(payload.error ?? "Could not delete the canvas note.");
     setAnnotations((current) => current.filter((annotation) => annotation.id !== annotationId));
     setSelectedAnnotationId(null);
