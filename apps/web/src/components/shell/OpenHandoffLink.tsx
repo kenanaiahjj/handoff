@@ -23,6 +23,14 @@ const openCanvasWaveStyle: WaveStyleInput = {
   particleCount: 0,
   rimStrength: 0,
   strength: 0.3,
+  // The run lasts as long as its slowest part, and particles, the rim and the hairline keep the default
+  // going for ~4s even when none of them is drawn. These bring it to about 1.1s.
+  anticipation: 0.15,
+  travel: 1.6,
+  particleLife: 0,
+  rimFade: 1,
+  hairlineLinger: 0,
+  hairlineFade: 0.5,
 };
 
 /**
