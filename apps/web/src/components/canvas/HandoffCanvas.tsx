@@ -1550,7 +1550,6 @@ export function HandoffCanvas({
           focusScreen(frameId);
         },
       },
-      { label: "Zoom to screen", icon: menuIcons.zoom, onSelect: () => focusScreen(frameId) },
       { kind: "separator" },
     ];
     if (features.copyImage) {

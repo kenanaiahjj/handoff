@@ -147,7 +147,6 @@ const stroke = { fill: "none", stroke: "currentColor", strokeLinecap: "round", s
 
 export const menuIcons = {
   open: <svg className="size-4" viewBox="0 0 16 16" {...stroke}><rect height="11" rx="1.5" width="11" x="2.5" y="2.5" /><path d="M2.5 5.5h11" /></svg>,
-  zoom: <svg className="size-4" viewBox="0 0 16 16" {...stroke}><path d="M2.5 6V3.5a1 1 0 0 1 1-1H6M10 2.5h2.5a1 1 0 0 1 1 1V6M13.5 10v2.5a1 1 0 0 1-1 1H10M6 13.5H3.5a1 1 0 0 1-1-1V10" /></svg>,
   image: <svg className="size-4" viewBox="0 0 16 16" {...stroke}><rect height="11" rx="1.5" width="11" x="2.5" y="2.5" /><circle cx="6" cy="6.25" r="1.1" /><path d="m13.5 10.5-3-3-6 6" /></svg>,
   link: <svg className="size-4" viewBox="0 0 16 16" {...stroke}><path d="M6.75 9.25a2.5 2.5 0 0 0 3.54 0l2-2a2.5 2.5 0 0 0-3.54-3.54l-.5.5" /><path d="M9.25 6.75a2.5 2.5 0 0 0-3.54 0l-2 2a2.5 2.5 0 0 0 3.54 3.54l.5-.5" /></svg>,
   text: <svg className="size-4" viewBox="0 0 16 16" {...stroke}><path d="M3.5 4.5v-1h9v1M8 3.5v9M6.25 12.5h3.5" /></svg>,
