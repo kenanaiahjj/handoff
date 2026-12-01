@@ -606,17 +606,33 @@ dialog::backdrop {
 
 /* Project page: each handoff is a card with a screen preview. The whole card is one link
    (the name's link stretches over it); manage buttons sit above it. */
+.project-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.06);
+}
+
 .handoff-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--surface-raised);
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 6px 18px rgb(0 0 0 / 0.25);
-  transition: border-color 150ms ease, transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 200ms ease;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.015)), var(--surface-raised);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.07),
+    inset 0 1px 0 rgb(255 255 255 / 0.05),
+    0 1px 2px rgb(0 0 0 / 0.3),
+    0 8px 24px -8px rgb(0 0 0 / 0.45);
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 220ms ease;
 }
 .handoff-card-preview {
+  margin: 6px 6px 0;
+  border-radius: 10px;
   background:
-    radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 0.07), transparent 70%),
-    var(--surface-inset);
+    radial-gradient(90% 70% at 50% 0%, rgb(255 255 255 / 0.08), transparent 70%),
+    linear-gradient(180deg, #1d1d1d, #151515);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
 }
 .handoff-card-link::after {
   content: "";
@@ -633,9 +649,12 @@ dialog::backdrop {
 }
 @media (hover: hover) and (pointer: fine) {
   .handoff-card:hover {
-    border-color: var(--border-strong);
     transform: translateY(-2px);
-    box-shadow: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 14px 30px rgb(0 0 0 / 0.4);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.12),
+      inset 0 1px 0 rgb(255 255 255 / 0.07),
+      0 2px 4px rgb(0 0 0 / 0.3),
+      0 18px 40px -12px rgb(0 0 0 / 0.6);
   }
   .handoff-card-actions {
     opacity: 0;
@@ -658,12 +677,13 @@ dialog::backdrop {
   align-items: center;
   gap: 6px;
   border-radius: 9999px;
-  background: rgb(20 20 20 / 0.78);
+  background: rgb(14 14 14 / 0.72);
   padding: 3px 9px 3px 8px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--foreground);
-  backdrop-filter: blur(8px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  backdrop-filter: blur(10px);
 }
 .handoff-card-status-dot {
   width: 6px;
@@ -679,27 +699,26 @@ dialog::backdrop {
   color: var(--foreground-muted);
 }
 .handoff-card-open {
-  display: inline-flex;
-  min-height: 32px;
+  display: grid;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
-  align-items: center;
-  gap: 4px;
-  border-radius: var(--radius-control);
-  background: var(--primary);
-  padding: 0 10px 0 12px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--primary-foreground);
-  transition: background-color 120ms ease;
+  place-items: center;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.05);
+  color: var(--foreground-subtle);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  transition: background-color 160ms ease, color 160ms ease;
 }
 .handoff-card:hover .handoff-card-open {
-  background: var(--primary-hover);
+  background: var(--foreground);
+  color: var(--background);
 }
 .handoff-card:hover .handoff-card-open svg {
-  transform: translateX(2px);
+  transform: translate(1px, -1px);
 }
 .handoff-card-open svg {
-  transition: transform 150ms ease;
+  transition: transform 160ms ease;
 }
 @media (prefers-reduced-motion: reduce) {
   .handoff-card,

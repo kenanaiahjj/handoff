@@ -21,6 +21,7 @@ import { PanelDialog } from "@/src/components/shell/PanelDialog";
 import { WorkspaceShell, type WorkspaceChoice } from "@/src/components/shell/WorkspaceShell";
 import { createWorkspaceNavigation } from "@/src/components/shell/workspace-navigation";
 import { NewVersionBadge } from "@/src/components/shell/NewVersionBadge";
+import { OpenHandoffLink } from "@/src/components/shell/OpenHandoffLink";
 import { filterProjectsForViewer, handoffNewness, visibleHandoffIds } from "@/src/server/services/review-visibility";
 
 export const instant = false;
@@ -73,6 +74,10 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
     listProjects(workspaceId).then((all) => filterProjectsForViewer(workspaceId, viewer, all as Array<{ id: string; name: string; handoffCount: number; versionCount: number }>)),
   ]);
   const routes = await workspaceRouteSlugs(workspaceId);
+  const totalVersions = handoffs.reduce((sum, handoff) => sum + handoff.versionCount, 0);
+  const lastUpdatedAt = handoffs.reduce<string | null>((latest, handoff) => (
+    handoff.latestVersionAt && (!latest || handoff.latestVersionAt > latest) ? handoff.latestVersionAt : latest
+  ), null);
   const navSections = await createWorkspaceNavigation({ workspaceId, companyName: workspace.name, isOwner: workspace.role === "owner", projects, page: "project", activeProjectId: projectId, canManage: canManageHandoffs });
 
   return (
@@ -83,24 +88,40 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
       breadcrumbs={[{ label: "Projects", href: `/workspace` }, { label: project.name }]}
     >
       <main className="workspace-dashboard mx-auto px-5 py-7 sm:px-8 sm:py-9">
-        <Link className="mb-5 inline-flex min-h-8 items-center gap-1.5 rounded-control px-2.5 text-[12px] font-medium text-foreground-muted transition-colors hover:bg-surface-inset hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" href="/workspace">
+        <Link className="-ml-2 mb-6 inline-flex min-h-7 items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium text-foreground-subtle transition-colors hover:bg-white/[0.04] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" href="/workspace">
           <svg aria-hidden="true" className="size-3.5" fill="none" viewBox="0 0 16 16"><path d="m9.5 3.5-4.5 4.5 4.5 4.5M5.5 8h7" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" /></svg>
-          Back to projects
+          Projects
         </Link>
-        <header className="workspace-dashboard-heading">
-          <div className="flex items-start gap-4">
+        <header className="project-header">
+          <div className="flex min-w-0 items-center gap-4">
             {canManageHandoffs ? (
-              <ProjectIconEditor initialSrc={projectIconUrl(workspaceId, projectId, (await projectIconVersions(workspaceId))[projectId])} name={project.name} projectId={projectId} workspaceId={workspaceId} />
+              <ProjectIconEditor initialSrc={projectIconUrl(workspaceId, projectId, (await projectIconVersions(workspaceId))[projectId])} name={project.name} projectId={projectId} size={56} workspaceId={workspaceId} />
             ) : (
-              <ProjectIcon name={project.name} size={48} src={projectIconUrl(workspaceId, projectId, (await projectIconVersions(workspaceId))[projectId])} />
+              <ProjectIcon name={project.name} size={56} src={projectIconUrl(workspaceId, projectId, (await projectIconVersions(workspaceId))[projectId])} />
             )}
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <h1 className="font-semibold text-foreground">{project.name}</h1>
-              {canManageHandoffs ? <ProjectActions afterDeleteHref={`/workspace`} align="start" handoffCount={allHandoffs.length} projectId={projectId} projectName={project.name} workspaceId={workspaceId} /> : null}
+            <div className="min-w-0">
+              <div className="flex min-w-0 items-center gap-1">
+                <h1 className="truncate text-[24px] font-semibold leading-[1.15] tracking-[-0.03em] text-foreground">{project.name}</h1>
+                {canManageHandoffs ? <ProjectActions afterDeleteHref={`/workspace`} align="start" handoffCount={allHandoffs.length} projectId={projectId} projectName={project.name} workspaceId={workspaceId} /> : null}
+              </div>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] text-foreground-subtle tabular-nums">
+                <span>{handoffs.length} {handoffs.length === 1 ? "handoff" : "handoffs"}</span>
+                <span aria-hidden="true" className="size-[3px] rounded-full bg-foreground-subtle/50" />
+                <span>{totalVersions} {totalVersions === 1 ? "version" : "versions"}</span>
+                {lastUpdatedAt ? (
+                  <>
+                    <span aria-hidden="true" className="size-[3px] rounded-full bg-foreground-subtle/50" />
+                    <span>Updated <LocalTime format="day" iso={lastUpdatedAt} /></span>
+                  </>
+                ) : null}
+                {canManageHandoffs ? null : (
+                  <>
+                    <span aria-hidden="true" className="size-[3px] rounded-full bg-foreground-subtle/50" />
+                    <span>Only handoffs shared with you</span>
+                  </>
+                )}
+              </p>
             </div>
-            {canManageHandoffs ? null : <p className="mt-2 text-[13px] leading-5 text-foreground-muted">Only handoffs shared with you are listed.</p>}
-          </div>
           </div>
           <div className="flex items-center gap-2">
             {canManageHandoffs ? (
@@ -133,14 +154,14 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
           </div>
         </header>
 
-        <div className="workspace-dashboard-columns mt-6 grid gap-5">
+        <div className="workspace-dashboard-columns mt-8 grid gap-5">
           <section aria-labelledby="handoff-list-title" className="min-w-0" id="handoffs">
-            <div className="mb-3 flex items-baseline gap-2">
-              <h2 className="text-[14px] font-semibold text-foreground" id="handoff-list-title">Handoffs</h2>
-              <span className="font-mono text-[11px] text-foreground-subtle">{handoffs.length}</span>
+            <div className="mb-3.5 flex items-center gap-2">
+              <h2 className="text-[13px] font-semibold text-foreground" id="handoff-list-title">Handoffs</h2>
+              <span className="rounded-full bg-white/[0.05] px-1.5 text-[11px] font-medium leading-[18px] text-foreground-subtle tabular-nums ring-1 ring-inset ring-white/[0.06]">{handoffs.length}</span>
             </div>
             {handoffs.length ? (
-              <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 {handoffs.map((handoff) => {
                   const previewKey = previewKeys.get(handoff.id);
                   const isNew = newness.get(handoff.id)?.isNew;
@@ -172,25 +193,21 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
                             </span>
                           ) : null}
                         </div>
-                        <div className="flex flex-1 items-end gap-3 px-4 pb-3.5 pt-3">
+                        <div className="flex flex-1 items-center gap-3 px-4 pb-3.5 pt-3">
                           <div className="min-w-0 flex-1">
-                            <h3 className="truncate text-[15px] font-semibold leading-5 tracking-[-0.01em] text-foreground">
-                              <Link
-                                className="handoff-card-link focus-visible:outline-none"
-                                href={routes.handoff(projectId, handoff.id)}
-                              >
+                            <h3 className="truncate text-[14px] font-semibold leading-5 tracking-[-0.01em] text-foreground">
+                              <OpenHandoffLink className="handoff-card-link focus-visible:outline-none" href={routes.handoff(projectId, handoff.id)}>
                                 {handoff.name}
-                              </Link>
+                              </OpenHandoffLink>
                             </h3>
-                            <p className="mt-1 truncate text-[12px] text-foreground-subtle">
+                            <p className="mt-0.5 truncate text-[12px] text-foreground-subtle tabular-nums">
                               {handoff.versionCount} {handoff.versionCount === 1 ? "version" : "versions"}
                               {" · "}
                               {handoff.latestVersionAt ? <LocalTime format="day" iso={handoff.latestVersionAt} /> : "No versions yet"}
                             </p>
                           </div>
                           <span aria-hidden="true" className="handoff-card-open">
-                            Open
-                            <svg className="size-3.5" fill="none" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" /></svg>
+                            <svg className="size-3.5" fill="none" viewBox="0 0 16 16"><path d="M5 11 11 5M6 5h5v5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" /></svg>
                           </span>
                         </div>
                         {canManageHandoffs ? (
