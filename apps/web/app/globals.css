@@ -1132,6 +1132,27 @@ html[data-splash="seen"] .app-splash {
   }
 }
 
+/* Right-click menu: hidden until placed, then a quick scale-in from the cursor corner. */
+.canvas-context-menu {
+  opacity: 0;
+}
+
+.canvas-context-menu[data-ready] {
+  animation: canvas-context-menu-in 140ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes canvas-context-menu-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-context-menu[data-ready] {
+    animation: none;
+    opacity: 1;
+  }
+}
+
 /* Sign-in and onboarding: drifting warm light, a faint dot grid that fades out, grain, and a gentle entrance. */
 .auth-shell-glow {
   overflow: hidden;

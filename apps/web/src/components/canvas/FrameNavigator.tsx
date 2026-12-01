@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { SnapshotNode } from "@asbir/snapshot-contract";
 import { filterChangedFrames } from "./changed-frame-filter";
 import { comparisonFrameStatusLabel, comparisonFrameStatusShortLabel } from "./compare-presentation";
@@ -64,6 +64,8 @@ type FrameNavigatorProps = {
   selectedScreenIds?: ReadonlySet<string>;
   /** Set while the Select tool is on: a row click picks that screen (Shift or ⌘ adds or removes it) instead of opening it. */
   onPickScreen?: (frameId: string, additive: boolean) => void;
+  /** Right-click on a screen row opens the same menu as on the canvas. */
+  onScreenContextMenu?: (frameId: string, point: { x: number; y: number }) => void;
   /** Owners and designers on the latest version: tick several screens and remove them in one version. */
   removal?: {
     /** Opens the publish dialog with the pending changes. */
@@ -92,6 +94,7 @@ export function FrameNavigator({
   onChangedOnlyChange,
   selectedScreenIds,
   onPickScreen,
+  onScreenContextMenu,
   removal,
 }: FrameNavigatorProps) {
   const [screenQuery, setScreenQuery] = useState("");
@@ -118,6 +121,68 @@ export function FrameNavigator({
     const searchText = `${frame.name} ${frame.pageName ?? ""}`.toLowerCase();
     return searchText.includes(screenQuery.trim().toLowerCase());
   });
+  // Figma sections become folders. A screen in nested sections goes in the smallest one.
+  const sections = useMemo(() => frames.find((frame) => frame.kind === "overview")?.sections ?? [], [frames]);
+  const sectionOfScreen = useMemo(() => {
+    const result = new Map<string, CanvasSection>();
+    for (const section of sections) {
+      for (const frameId of section.frameIds) {
+        const current = result.get(frameId);
+        if (!current || section.width * section.height < current.width * current.height) result.set(frameId, section);
+      }
+    }
+    return result;
+  }, [sections]);
+  // Folders in the order their first screen appears, then screens outside any section.
+  const groups = (() => {
+    const ordered: Array<{ section: CanvasSection | null; frames: CanvasFrameOption[] }> = [];
+    const byId = new Map<string, { section: CanvasSection | null; frames: CanvasFrameOption[] }>();
+    const loose: CanvasFrameOption[] = [];
+    for (const frame of visibleFrames) {
+      const section = sectionOfScreen.get(frame.id);
+      if (!section) {
+        loose.push(frame);
+        continue;
+      }
+      let group = byId.get(section.id);
+      if (!group) {
+        group = { section, frames: [] };
+        byId.set(section.id, group);
+        ordered.push(group);
+      }
+      group.frames.push(frame);
+    }
+    if (loose.length) ordered.push({ section: null, frames: loose });
+    return ordered;
+  })();
+  const hasFolders = groups.some((group) => group.section);
+  // Which folders are closed is remembered in this browser (shared across handoffs; ids are unique).
+  const collapsedRaw = useSyncExternalStore(subscribeCollapsedSections, readCollapsedSectionsRaw, () => "[]");
+  const collapsed = useMemo(() => parseCollapsedSections(collapsedRaw), [collapsedRaw]);
+  function toggleSection(sectionId: string, all: boolean) {
+    const closing = !collapsed.has(sectionId);
+    const next = new Set(collapsed);
+    for (const id of all ? groups.flatMap((group) => group.section ? [group.section.id] : []) : [sectionId]) {
+      if (closing) next.add(id);
+      else next.delete(id);
+    }
+    writeCollapsedSections(next);
+  }
+  // Opening a screen elsewhere (canvas, search, [ and ]) opens its folder so the row can be shown.
+  const activeSectionId = activeFrameId ? sectionOfScreen.get(activeFrameId)?.id : undefined;
+  const [revealedSectionId, setRevealedSectionId] = useState(activeSectionId);
+  if (revealedSectionId !== activeSectionId) {
+    setRevealedSectionId(activeSectionId);
+    if (activeSectionId && collapsed.has(activeSectionId)) {
+      const next = new Set(collapsed);
+      next.delete(activeSectionId);
+      // After this render: the write notifies every subscriber, this list included.
+      queueMicrotask(() => writeCollapsedSections(next));
+    }
+  }
+  // While filtering, every folder with a match shows it.
+  const filtering = Boolean(screenQuery.trim());
+  const outsideLabel = "Outside sections";
   const pickedCount = [...picked].filter((id) => screens.some((frame) => frame.id === id)).length;
   const allVisiblePicked = visibleFrames.length > 0 && visibleFrames.every((frame) => picked.has(frame.id));
   function togglePicked(frameId: string) {
@@ -146,6 +211,53 @@ export function FrameNavigator({
       parentId = nodeIndex.get(parentId)?.parentSourceNodeId ?? null;
     }
     return depth;
+  }
+
+  function renderScreen(frame: CanvasFrameOption) {
+    const index = visibleFrames.indexOf(frame);
+    // In select mode "selected" means marked for removal; otherwise it's the open screen.
+    const selected = selecting ? picked.has(frame.id) : frame.id === activeFrameId;
+    // Picked with the Select tool (not shown while ticking screens for removal).
+    const multiSelected = !selecting && Boolean(selectedScreenIds?.has(frame.id));
+    const status = frameStatuses[frame.id];
+    const statusLabel = comparisonFrameStatusShortLabel(status);
+    const statusTone = statusLabel === "New" ? "bg-[#183a2d] text-success" : "bg-[#43331f] text-[#efae3d]";
+    return (
+      <li data-frame-id={frame.id} key={frame.id}>
+        <button
+          aria-pressed={selected}
+          className={"flex min-h-9 w-full items-center gap-2 rounded-control px-2.5 text-left text-[13px] font-medium transition-colors " + (multiSelected ? "bg-[#0d99ff]/15 text-foreground shadow-[inset_2px_0_0_#0d99ff] hover:bg-[#0d99ff]/20" : selected ? "bg-surface-strong text-foreground" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground")}
+          data-multi-selected={multiSelected ? "" : undefined}
+          onClick={(event) => {
+            if (selecting) togglePicked(frame.id);
+            else if (onPickScreen) onPickScreen(frame.id, event.shiftKey || event.metaKey || event.ctrlKey);
+            else onSelect(frame.id);
+          }}
+          onContextMenu={onScreenContextMenu && !selecting ? (event) => {
+            event.preventDefault();
+            onScreenContextMenu(frame.id, { x: event.clientX, y: event.clientY });
+          } : undefined}
+          title={frame.pageName ? `${frame.name} · ${frame.pageName}` : frame.name}
+          type="button"
+        >
+          {selecting ? (
+            <span aria-hidden="true" className={"grid size-4 shrink-0 place-items-center rounded-[4px] border " + (picked.has(frame.id) ? "border-foreground bg-foreground text-background" : "border-white/25")}>
+              {picked.has(frame.id) ? <svg className="size-3" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 16 16"><path d="m3.5 8.2 2.8 2.8 6.2-6.2" /></svg> : null}
+            </span>
+          ) : null}
+          <span className="min-w-0 flex-1 truncate">
+            {frame.name}
+            {frame.pageName && !hasFolders ? <span className="ml-1.5 text-[10px] text-foreground-subtle">· {frame.pageName}</span> : null}
+          </span>
+          {!selecting && picked.has(frame.id) ? (
+            <span className="shrink-0 rounded-control bg-danger/15 px-1.5 py-0.5 text-[10px] font-medium leading-4 text-danger">Removing</span>
+          ) : statusLabel ? (
+            <span className={"shrink-0 whitespace-nowrap rounded-control px-1.5 py-0.5 text-[10px] font-medium leading-4 " + statusTone} title={status ? comparisonFrameStatusLabel(status) : undefined}>{statusLabel}</span>
+          ) : null}
+          <span className="sr-only">Screen {index + 1} of {screens.length}{multiSelected ? ", selected" : ""}</span>
+        </button>
+      </li>
+    );
   }
 
   return (
@@ -219,45 +331,40 @@ export function FrameNavigator({
         </div>
       )}
 
-      <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3" ref={listRef}>
-        {visibleFrames.map((frame, index) => {
-          // In select mode "selected" means marked for removal; otherwise it's the open screen.
-          const selected = selecting ? picked.has(frame.id) : frame.id === activeFrameId;
-          // Picked with the Select tool (not shown while ticking screens for removal).
-          const multiSelected = !selecting && Boolean(selectedScreenIds?.has(frame.id));
-          const status = frameStatuses[frame.id];
-          const statusLabel = comparisonFrameStatusShortLabel(status);
-          const statusTone = statusLabel === "New" ? "bg-[#183a2d] text-success" : "bg-[#43331f] text-[#efae3d]";
+      <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" ref={listRef}>
+        {groups.map((group) => {
+          if (!hasFolders) return group.frames.map(renderScreen);
+          const id = group.section?.id ?? "";
+          const open = filtering || !group.section || !collapsed.has(id);
+          const pickedInGroup = group.frames.filter((frame) => picked.has(frame.id)).length;
+          const changedInGroup = comparisonSummary ? group.frames.filter((frame) => comparisonFrameStatusShortLabel(frameStatuses[frame.id])).length : 0;
           return (
-            <li data-frame-id={frame.id} key={frame.id}>
-              <button
-                aria-pressed={selected}
-                className={"flex min-h-9 w-full items-center gap-2 rounded-control px-2.5 text-left text-[13px] font-medium transition-colors " + (multiSelected ? "bg-[#0d99ff]/15 text-foreground shadow-[inset_2px_0_0_#0d99ff] hover:bg-[#0d99ff]/20" : selected ? "bg-surface-strong text-foreground" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground")}
-                data-multi-selected={multiSelected ? "" : undefined}
-                onClick={(event) => {
-                  if (selecting) togglePicked(frame.id);
-                  else if (onPickScreen) onPickScreen(frame.id, event.shiftKey || event.metaKey || event.ctrlKey);
-                  else onSelect(frame.id);
-                }}
-                title={frame.pageName ? `${frame.name} · ${frame.pageName}` : frame.name}
-                type="button"
-              >
-                {selecting ? (
-                  <span aria-hidden="true" className={"grid size-4 shrink-0 place-items-center rounded-[4px] border " + (picked.has(frame.id) ? "border-foreground bg-foreground text-background" : "border-white/25")}>
-                    {picked.has(frame.id) ? <svg className="size-3" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 16 16"><path d="m3.5 8.2 2.8 2.8 6.2-6.2" /></svg> : null}
-                  </span>
-                ) : null}
-                <span className="min-w-0 flex-1 truncate">
-                  {frame.name}
-                  {frame.pageName ? <span className="ml-1.5 text-[10px] text-foreground-subtle">· {frame.pageName}</span> : null}
-                </span>
-                {!selecting && picked.has(frame.id) ? (
-                  <span className="shrink-0 rounded-control bg-danger/15 px-1.5 py-0.5 text-[10px] font-medium leading-4 text-danger">Removing</span>
-                ) : statusLabel ? (
-                  <span className={"shrink-0 whitespace-nowrap rounded-control px-1.5 py-0.5 text-[10px] font-medium leading-4 " + statusTone} title={status ? comparisonFrameStatusLabel(status) : undefined}>{statusLabel}</span>
-                ) : null}
-                <span className="sr-only">Screen {index + 1} of {screens.length}{multiSelected ? ", selected" : ""}</span>
-              </button>
+            <li className="mt-1 first:mt-0" key={id || "outside"}>
+              {group.section ? (
+                <button
+                  aria-expanded={open}
+                  className="group/folder flex h-8 w-full items-center gap-1.5 rounded-control px-1.5 text-left text-[12.5px] font-medium text-foreground transition-colors hover:bg-surface-inset"
+                  onClick={(event) => toggleSection(id, event.altKey)}
+                  title={`${group.section.name} · Option-click to open or close every section`}
+                  type="button"
+                >
+                  <svg aria-hidden="true" className={"size-3 shrink-0 text-foreground-subtle transition-transform duration-150 " + (open ? "rotate-90" : "")} fill="none" viewBox="0 0 16 16">
+                    <path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
+                  </svg>
+                  <SectionIcon fill={group.section.fill} open={open} />
+                  <span className="min-w-0 flex-1 truncate">{group.section.name}</span>
+                  {pickedInGroup ? <span className="shrink-0 text-[10.5px] text-danger tabular-nums">{pickedInGroup}</span> : null}
+                  {changedInGroup ? <span aria-label={`${changedInGroup} changed`} className="size-1.5 shrink-0 rounded-full bg-[#e3a13a]" title={`${changedInGroup} changed or new`} /> : null}
+                  <span className="shrink-0 text-[10.5px] font-normal text-foreground-subtle tabular-nums">{group.frames.length}</span>
+                </button>
+              ) : (
+                <p className="flex h-8 items-center px-2 text-[11px] font-medium text-foreground-subtle">{outsideLabel}</p>
+              )}
+              {open ? (
+                <ul className={group.section ? "relative mt-0.5 space-y-0.5 pl-[18px] before:absolute before:inset-y-1 before:left-[13px] before:w-px before:bg-white/[0.06]" : "space-y-0.5"}>
+                  {group.frames.map(renderScreen)}
+                </ul>
+              ) : null}
             </li>
           );
         })}
@@ -312,5 +419,62 @@ export function FrameNavigator({
         </details>
       ) : null}
     </nav>
+  );
+}
+
+const collapsedKey = "asbir:screen-list:collapsed-sections";
+const collapsedEvent = "asbir:collapsed-sections";
+
+function subscribeCollapsedSections(onChange: () => void) {
+  window.addEventListener(collapsedEvent, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(collapsedEvent, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function readCollapsedSectionsRaw() {
+  try {
+    return window.localStorage.getItem(collapsedKey) ?? "[]";
+  } catch {
+    return memoryCollapsed;
+  }
+}
+
+function parseCollapsedSections(raw: string): ReadonlySet<string> {
+  try {
+    const stored = JSON.parse(raw);
+    return new Set(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+// Used when the browser blocks storage, so folders still open and close for this visit.
+let memoryCollapsed = "[]";
+
+function writeCollapsedSections(ids: ReadonlySet<string>) {
+  const raw = JSON.stringify([...ids].slice(-200));
+  memoryCollapsed = raw;
+  try {
+    window.localStorage.setItem(collapsedKey, raw);
+  } catch {
+    // Private windows and blocked storage keep it in memory only.
+  }
+  window.dispatchEvent(new Event(collapsedEvent));
+}
+
+/** A folder tinted with the section's Figma fill, open or closed. */
+function SectionIcon({ fill, open }: { fill: string | null; open: boolean }) {
+  const tint = fill && !/^#?(?:fff|ffffff)(?:ff)?$/i.test(fill) ? fill : null;
+  return (
+    <svg aria-hidden="true" className="size-3.5 shrink-0" fill="none" viewBox="0 0 16 16">
+      {open ? (
+        <path d="M2 4.25c0-.69.56-1.25 1.25-1.25h2.6l1.4 1.5h5.5c.69 0 1.25.56 1.25 1.25V6H4.6a1 1 0 0 0-.95.68L2 11.75V4.25Z M3.65 6.68A1 1 0 0 1 4.6 6h9.15a.75.75 0 0 1 .71.99l-1.6 4.8a1 1 0 0 1-.95.71H2.5" fill={tint ?? "currentColor"} fillOpacity={tint ? 0.85 : 0.35} stroke={tint ?? "currentColor"} strokeOpacity={tint ? 1 : 0.7} strokeLinejoin="round" strokeWidth="1" />
+      ) : (
+        <path d="M2 4.25C2 3.56 2.56 3 3.25 3h2.6l1.4 1.5h5.5c.69 0 1.25.56 1.25 1.25v5.5c0 .69-.56 1.25-1.25 1.25h-9.5C2.56 12.5 2 11.94 2 11.25v-7Z" fill={tint ?? "currentColor"} fillOpacity={tint ? 0.85 : 0.3} stroke={tint ?? "currentColor"} strokeOpacity={tint ? 1 : 0.7} strokeLinejoin="round" strokeWidth="1" />
+      )}
+    </svg>
   );
 }

@@ -131,6 +131,8 @@ type CanvasViewportProps = {
   selectedNodeId: string | null;
   onSelectNode: (sourceNodeId: string) => void;
   onSelectFrame: (frameId: string, event?: { shiftKey: boolean }) => void;
+  /** Right-click (or Control-click) on a screen: open its menu at that point on the page. */
+  onScreenContextMenu?: (frameId: string, point: { x: number; y: number }) => void;
   /** Screens picked for removal: shown with a check and a tint. */
   pickedFrameIds?: Set<string>;
   /** Select mode: a click on a screen marks it instead of opening it. */
@@ -323,6 +325,7 @@ export function CanvasViewport({
   layerOverlay,
   onPointerPageMove,
   onUserMove,
+  onScreenContextMenu,
 }: CanvasViewportProps) {
   const toolPointerRef = useRef<number | null>(null);
   const dragRef = useRef<{ pointerId: number; x: number; y: number; startX: number; startY: number; moved: boolean } | null>(null);
@@ -726,6 +729,28 @@ export function CanvasViewport({
     event.preventDefault();
   }
 
+  function handleCanvasContextMenu(event: MouseEvent<HTMLDivElement>) {
+    if (!onScreenContextMenu || pointerTool) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("[data-comment-pin], [data-canvas-annotation], [data-canvas-chrome], input, textarea")) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const localX = (event.clientX - rect.left - rect.width / 2 - transform.offsetX) / transform.scale + frame.sourceWidth / 2;
+    const localY = (event.clientY - rect.top - rect.height / 2 - transform.offsetY) / transform.scale + frame.sourceHeight / 2;
+    const sourceX = localX + frame.sourceX;
+    const sourceY = localY + frame.sourceY;
+    // The screen under the pointer, or the screen whose name label was right-clicked.
+    const labelled = target.closest<HTMLElement>("[data-screen-label]")?.dataset.screenLabel;
+    const screen = (labelled ? screens.find((candidate) => candidate.id === labelled) : undefined) ?? screens.find((candidate) =>
+      sourceX >= candidate.sourceX && sourceY >= candidate.sourceY &&
+      sourceX <= candidate.sourceX + candidate.sourceWidth &&
+      sourceY <= candidate.sourceY + candidate.sourceHeight,
+    );
+    // Empty canvas keeps the browser's own menu.
+    if (!screen) return;
+    event.preventDefault();
+    onScreenContextMenu(screen.id, { x: event.clientX, y: event.clientY });
+  }
+
   function handleCanvasClick(event: MouseEvent<HTMLDivElement>) {
     if (suppressClickRef.current) {
       suppressClickRef.current = false;
@@ -1075,6 +1100,7 @@ frame.kind === "overview" && frame.exact ? stableInViewScreens.map((screen) => {
                   }}
                 >
                     <button
+                      data-screen-label={screen.id}
                       aria-label={"Select screen " + screen.name + (label ? ", " + label : "")}
                         aria-pressed={selected}
                       className="flex min-w-0 flex-1 items-center gap-1.5 rounded-chip bg-surface/95 text-left text-foreground-muted shadow-sm hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
@@ -1282,6 +1308,7 @@ visibleOverlayNodes.map((node) => {
         data-space-pan={spaceHeld ? "" : undefined}
         data-comment-cursor={commentMode && !spaceHeld && !isDragging ? "" : undefined}
         onClick={handleCanvasClick}
+        onContextMenu={handleCanvasContextMenu}
         // Panning starts only after 4px of movement; until then Windows browsers would start their own
         // drag of the screens (as a selection or image) and cancel the pointer, so the canvas never panned.
         onDragStart={(event) => {

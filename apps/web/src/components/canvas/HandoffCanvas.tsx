@@ -25,7 +25,9 @@ import { ChangesIcon, CommentIcon, CompareIcon, CursorIcon, GridIcon, HandIcon, 
 import { mergeMarqueeSelection } from "./canvas-marquee";
 import { ScreenSelectionBar } from "./ScreenSelectionBar";
 import { CopyNotice, showCopyNotice } from "./CopyNotice";
-import { copyScreensImage } from "./screen-image";
+import { copyScreensImage, renderPageArea, screenRect } from "./screen-image";
+import { CanvasContextMenu, menuIcons, type ContextMenuItem } from "./CanvasContextMenu";
+import { download } from "./InspectorExport";
 import { useCanvasEyedropper } from "./useCanvasEyedropper";
 import { useCanvasMarkup } from "./useCanvasMarkup";
 import { firstName, presenceColor, useCanvasPresence } from "./useCanvasPresence";
@@ -280,6 +282,8 @@ export function HandoffCanvas({
     setFocusRequest((current) => ({ frameId, seq: (current?.seq ?? 0) + 1 }));
   }, []);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [screenMenu, setScreenMenu] = useState<{ frameId: string; point: { x: number; y: number } } | null>(null);
+  const closeScreenMenu = useCallback(() => setScreenMenu(null), []);
   // The phone screen view opens the canvas on the screen it was showing.
   useEffect(() => {
     const onFocusScreen = (event: Event) => {
@@ -1499,6 +1503,74 @@ export function HandoffCanvas({
   }
 
 
+  /** The right-click menu for one screen, on the canvas or in the screen list. */
+  function screenMenuItems(frameId: string): ContextMenuItem[] {
+    const screen = screens.find((frame) => frame.id === frameId);
+    if (!screen) return [];
+    // Right-clicking one of several picked screens acts on all of them, as in Figma.
+    const group = screenSelection.size > 1 && screenSelection.has(frameId) ? screens.filter((frame) => screenSelection.has(frame.id)) : [screen];
+    const several = group.length > 1;
+    const removing = removalPicked.has(frameId);
+    const items: ContextMenuItem[] = [
+      { kind: "label", label: several ? `${group.length} screens` : screen.name },
+      {
+        label: "Open screen",
+        icon: menuIcons.open,
+        onSelect: () => {
+          selectFrame(frameId);
+          focusScreen(frameId);
+        },
+      },
+      { label: "Zoom to screen", icon: menuIcons.zoom, onSelect: () => focusScreen(frameId) },
+      { kind: "separator" },
+    ];
+    if (features.copyImage) {
+      items.push({ label: several ? `Copy ${group.length} screens as PNG` : "Copy as PNG", icon: menuIcons.image, shortcut: "⌘C", onSelect: () => void copyScreensImage(group, screens) });
+    }
+    items.push(
+      {
+        label: "Copy link",
+        icon: menuIcons.link,
+        shortcut: "⌘L",
+        onSelect: () => {
+          const url = new URL(window.location.href);
+          url.hash = new URLSearchParams({ screen: frameId }).toString();
+          navigator.clipboard?.writeText(url.toString()).then(() => showToast(`Link to “${screen.name}” copied`), () => showToast("Couldn’t copy the link"));
+        },
+      },
+      {
+        label: several ? "Copy names" : "Copy name",
+        icon: menuIcons.text,
+        onSelect: () => {
+          navigator.clipboard?.writeText(group.map((frame) => frame.name).join("\n")).then(() => showToast(several ? `Copied ${group.length} names` : `Copied “${screen.name}”`), () => showToast("The browser blocked copying"));
+        },
+      },
+    );
+    if (features.assetExport && !several) {
+      items.push({
+        label: "Download PNG",
+        icon: menuIcons.download,
+        onSelect: () => {
+          renderPageArea(screenRect(screen), screens)
+            .then((blob) => download(blob, `${screen.name.replace(/[\\/:*?"<>|]+/g, "-").trim() || "screen"}.png`))
+            .catch(() => showToast("Couldn’t export this screen"));
+        },
+      });
+    }
+    if (canCompare && features.versionCompare && !several && frameStatuses[frameId] === "changed") {
+      items.push({ kind: "separator" }, { label: "Compare before and after", icon: menuIcons.compare, onSelect: () => compareFrame(frameId) });
+    }
+    if (canRemoveScreens && !several) {
+      items.push(
+        { kind: "separator" },
+        removing
+          ? { label: "Keep screen", icon: menuIcons.restore, onSelect: () => toggleRemoval(frameId) }
+          : { label: "Remove in next version", icon: menuIcons.remove, danger: true, onSelect: () => toggleRemoval(frameId) },
+      );
+    }
+    return items;
+  }
+
   function compareFrame(frameId: string) {
     onCompareScreen(frameId);
     setCommentMode(false);
@@ -1994,6 +2066,7 @@ export function HandoffCanvas({
               </nav>
             ) : (
               <FrameNavigator
+                onScreenContextMenu={(frameId, point) => setScreenMenu({ frameId, point })}
                 frames={frames}
                 activeFrameId={selectedFrameId}
                 selectedScreenIds={screenSelection}
@@ -2156,7 +2229,16 @@ export function HandoffCanvas({
             </div>
           </>
         ) : null}
+        {screenMenu ? (
+          <CanvasContextMenu
+            items={screenMenuItems(screenMenu.frameId)}
+            label="Screen actions"
+            onClose={closeScreenMenu}
+            point={screenMenu.point}
+          />
+        ) : null}
         <CanvasViewport
+          onScreenContextMenu={(frameId, point) => setScreenMenu({ frameId, point })}
           frame={visualFrame}
           overviewOrigin={overviewOrigin}
           onUserMove={followingUserId ? stopFollowing : undefined}
