@@ -185,6 +185,30 @@ test("removing a screen by hand drops it from its section", () => {
   ]);
 });
 
+test("removing a whole section drops it, along with a nested section inside it", () => {
+  // A parent section, plus a section inside it that was once captured on its own.
+  const baseline = snapshot(
+    [frame("intro", undefined, 0), frame("pay", undefined, 120), frame("receipt", undefined, 240), frame("loose", undefined, 700)],
+    "selected",
+    [section("shop", ["intro", "pay", "receipt"]), section("checkout", ["pay", "receipt"], { width: 300 })],
+  );
+  const { snapshot: next } = removeFramesFromSnapshot(baseline, ["intro", "pay", "receipt"]);
+  assert.deepEqual(next.frames.map((item) => item.sourceFrameId), ["loose"]);
+  assert.deepEqual(captureSectionRecords(next.sourceMetadata), []);
+});
+
+test("removing only the nested section keeps the rest of its parent", () => {
+  const baseline = snapshot(
+    [frame("intro", undefined, 0), frame("pay", undefined, 120), frame("receipt", undefined, 240)],
+    "selected",
+    [section("shop", ["intro", "pay", "receipt"]), section("checkout", ["pay", "receipt"], { width: 300 })],
+  );
+  const { snapshot: next } = removeFramesFromSnapshot(baseline, ["pay", "receipt"]);
+  assert.deepEqual(captureSectionRecords(next.sourceMetadata).map(({ sourceSectionId, frameIds }) => [sourceSectionId, frameIds]), [
+    ["shop", ["intro"]],
+  ]);
+});
+
 test("section records ignore malformed entries", () => {
   assert.deepEqual(captureSectionRecords({ sections: [null, { sourceSectionId: "a" }, { sourceSectionId: "b", x: 0, y: 0, width: 10, height: 10, fill: "red", frameIds: ["f", 3] }] }), [
     { sourceSectionId: "b", sourcePageId: null, name: "Untitled section", x: 0, y: 0, width: 10, height: 10, fill: null, frameIds: ["f"] },

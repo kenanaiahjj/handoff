@@ -133,6 +133,8 @@ type CanvasViewportProps = {
   onSelectFrame: (frameId: string, event?: { shiftKey: boolean }) => void;
   /** Right-click (or Control-click) on a screen: open its menu at that point on the page. */
   onScreenContextMenu?: (frameId: string, point: { x: number; y: number }) => void;
+  /** Right-click on a section's empty area or its name label: open the section's menu. */
+  onSectionContextMenu?: (sectionId: string, point: { x: number; y: number }) => void;
   /** Screens picked for removal: shown with a check and a tint. */
   pickedFrameIds?: Set<string>;
   /** Select mode: a click on a screen marks it instead of opening it. */
@@ -326,6 +328,7 @@ export function CanvasViewport({
   onPointerPageMove,
   onUserMove,
   onScreenContextMenu,
+  onSectionContextMenu,
 }: CanvasViewportProps) {
   const toolPointerRef = useRef<number | null>(null);
   const dragRef = useRef<{ pointerId: number; x: number; y: number; startX: number; startY: number; moved: boolean } | null>(null);
@@ -730,7 +733,7 @@ export function CanvasViewport({
   }
 
   function handleCanvasContextMenu(event: MouseEvent<HTMLDivElement>) {
-    if (!onScreenContextMenu || pointerTool) return;
+    if ((!onScreenContextMenu && !onSectionContextMenu) || pointerTool) return;
     const target = event.target as HTMLElement;
     if (target.closest("[data-comment-pin], [data-canvas-annotation], [data-canvas-chrome], input, textarea")) return;
     const rect = event.currentTarget.getBoundingClientRect();
@@ -745,10 +748,23 @@ export function CanvasViewport({
       sourceX <= candidate.sourceX + candidate.sourceWidth &&
       sourceY <= candidate.sourceY + candidate.sourceHeight,
     );
+    if (screen && onScreenContextMenu) {
+      event.preventDefault();
+      onScreenContextMenu(screen.id, { x: event.clientX, y: event.clientY });
+      return;
+    }
+    // Between screens: the section under the pointer (the innermost when sections overlap), or the
+    // section whose name label was right-clicked.
+    if (screen || !onSectionContextMenu || frame.kind !== "overview") return;
+    const sections = frame.sections ?? [];
+    const labelledSection = target.closest<HTMLElement>("[data-section-label]")?.dataset.sectionLabel;
+    const section = (labelledSection ? sections.find((candidate) => candidate.id === labelledSection) : undefined) ?? sections
+      .filter((candidate) => localX >= candidate.x && localY >= candidate.y && localX <= candidate.x + candidate.width && localY <= candidate.y + candidate.height)
+      .sort((a, b) => a.width * a.height - b.width * b.height)[0];
     // Empty canvas keeps the browser's own menu.
-    if (!screen) return;
+    if (!section) return;
     event.preventDefault();
-    onScreenContextMenu(screen.id, { x: event.clientX, y: event.clientY });
+    onSectionContextMenu(section.id, { x: event.clientX, y: event.clientY });
   }
 
   function handleCanvasClick(event: MouseEvent<HTMLDivElement>) {
@@ -1018,7 +1034,8 @@ frame.kind === "overview" && frame.exact ? frame.sections?.map((section) => (
               {section.width * visualScale >= 72 ? (
                 // Above the section's top-left corner, like Figma, so it never covers the screens inside.
                 <span
-                  className="absolute max-w-full truncate rounded-chip bg-surface/95 font-medium text-foreground-muted shadow-sm"
+                  className="pointer-events-auto absolute max-w-full truncate rounded-chip bg-surface/95 font-medium text-foreground-muted shadow-sm"
+                  data-section-label={section.id}
                   style={{
                     left: 0,
                     bottom: "100%",

@@ -68,6 +68,8 @@ type FrameNavigatorProps = {
   picking?: boolean;
   /** Right-click on a screen row opens the same menu as on the canvas. */
   onScreenContextMenu?: (frameId: string, point: { x: number; y: number }) => void;
+  /** Right-click on a section folder opens that section's menu. */
+  onSectionContextMenu?: (sectionId: string, point: { x: number; y: number }) => void;
   /** Owners and designers on the latest version: tick several screens and remove them in one version. */
   removal?: {
     /** Opens the publish dialog with the pending changes. */
@@ -98,6 +100,7 @@ export function FrameNavigator({
   onPickScreen,
   picking = false,
   onScreenContextMenu,
+  onSectionContextMenu,
   removal,
 }: FrameNavigatorProps) {
   const [screenQuery, setScreenQuery] = useState("");
@@ -349,6 +352,10 @@ export function FrameNavigator({
                   aria-expanded={open}
                   className="group/folder flex h-8 w-full items-center gap-1.5 rounded-control px-1.5 text-left text-[12.5px] font-medium text-foreground transition-colors hover:bg-surface-inset"
                   onClick={(event) => toggleSection(id, event.altKey)}
+                  onContextMenu={onSectionContextMenu && !selecting ? (event) => {
+                    event.preventDefault();
+                    onSectionContextMenu(id, { x: event.clientX, y: event.clientY });
+                  } : undefined}
                   title={`${group.section.name} · Option-click to open or close every section`}
                   type="button"
                 >

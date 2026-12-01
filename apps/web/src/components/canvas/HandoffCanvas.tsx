@@ -282,7 +282,7 @@ export function HandoffCanvas({
     setFocusRequest((current) => ({ frameId, seq: (current?.seq ?? 0) + 1 }));
   }, []);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [screenMenu, setScreenMenu] = useState<{ frameId: string; point: { x: number; y: number } } | null>(null);
+  const [screenMenu, setScreenMenu] = useState<{ kind: "screen" | "section"; id: string; point: { x: number; y: number } } | null>(null);
   const closeScreenMenu = useCallback(() => setScreenMenu(null), []);
   // The phone screen view opens the canvas on the screen it was showing.
   useEffect(() => {
@@ -1601,6 +1601,36 @@ export function HandoffCanvas({
     return items;
   }
 
+  /** The right-click menu for a Figma section: pick its screens, or remove the whole section. */
+  function sectionMenuItems(sectionId: string): ContextMenuItem[] {
+    const section = frames.find((frame) => frame.kind === "overview")?.sections?.find((entry) => entry.id === sectionId);
+    if (!section) return [];
+    const ids = section.frameIds.filter((id) => screens.some((frame) => frame.id === id));
+    const count = `${ids.length} ${ids.length === 1 ? "screen" : "screens"}`;
+    const items: ContextMenuItem[] = [
+      { kind: "label", label: `${section.name} · ${count}` },
+      {
+        label: "Select screens in section",
+        icon: menuIcons.select,
+        disabled: !ids.length,
+        onSelect: () => setScreenSelection(new Set(ids)),
+      },
+    ];
+    if (features.copyImage && ids.length) {
+      items.push({ label: "Copy section as PNG", icon: menuIcons.image, onSelect: () => void copyScreensImage(screens.filter((frame) => ids.includes(frame.id)), screens) });
+    }
+    if (canRemoveScreens && ids.length) {
+      const allRemoving = ids.every((id) => removalPicked.has(id));
+      items.push(
+        { kind: "separator" },
+        allRemoving
+          ? { label: "Keep section", icon: menuIcons.restore, onSelect: () => markScreensForRemoval(ids) }
+          : { label: `Remove section and its ${count}`, icon: menuIcons.remove, danger: true, onSelect: () => markScreensForRemoval(ids) },
+      );
+    }
+    return items;
+  }
+
   function compareFrame(frameId: string) {
     onCompareScreen(frameId);
     setCommentMode(false);
@@ -2096,7 +2126,8 @@ export function HandoffCanvas({
               </nav>
             ) : (
               <FrameNavigator
-                onScreenContextMenu={(frameId, point) => setScreenMenu({ frameId, point })}
+                onScreenContextMenu={(frameId, point) => setScreenMenu({ kind: "screen", id: frameId, point })}
+                onSectionContextMenu={(sectionId, point) => setScreenMenu({ kind: "section", id: sectionId, point })}
                 frames={frames}
                 activeFrameId={selectedFrameId}
                 selectedScreenIds={screenSelection}
@@ -2263,14 +2294,15 @@ export function HandoffCanvas({
         ) : null}
         {screenMenu ? (
           <CanvasContextMenu
-            items={screenMenuItems(screenMenu.frameId)}
-            label="Screen actions"
+            items={screenMenu.kind === "section" ? sectionMenuItems(screenMenu.id) : screenMenuItems(screenMenu.id)}
+            label={screenMenu.kind === "section" ? "Section actions" : "Screen actions"}
             onClose={closeScreenMenu}
             point={screenMenu.point}
           />
         ) : null}
         <CanvasViewport
-          onScreenContextMenu={(frameId, point) => setScreenMenu({ frameId, point })}
+          onScreenContextMenu={(frameId, point) => setScreenMenu({ kind: "screen", id: frameId, point })}
+          onSectionContextMenu={(sectionId, point) => setScreenMenu({ kind: "section", id: sectionId, point })}
           frame={visualFrame}
           overviewOrigin={overviewOrigin}
           onUserMove={followingUserId ? stopFollowing : undefined}
