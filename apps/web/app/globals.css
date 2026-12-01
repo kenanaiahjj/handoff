@@ -698,6 +698,13 @@ dialog::backdrop {
 .handoff-card-status[data-tone="draft"] {
   color: var(--foreground-muted);
 }
+.handoff-card-status[data-tone="new"] {
+  color: #ffa264;
+}
+.handoff-card-status[data-tone="new"] .handoff-card-status-dot {
+  background: #ff8a3d;
+  box-shadow: 0 0 0 3px rgb(255 138 61 / 0.2);
+}
 .handoff-card-status[data-tone="sample"] .handoff-card-status-dot {
   background: #ff8a3d;
   box-shadow: 0 0 0 3px rgb(255 138 61 / 0.2);
@@ -1646,6 +1653,42 @@ html[data-splash="seen"] .app-splash {
   border: 1px solid rgb(255 255 255 / 0.07);
   background: rgb(255 255 255 / 0.025);
   padding: 2px;
+}
+/* Versions tab history: a thin rail with a dot per version. */
+.version-timeline::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 14px;
+  bottom: 14px;
+  width: 1px;
+  background: rgb(255 255 255 / 0.08);
+}
+.version-timeline-dot {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.25);
+}
+.version-timeline-dot[data-current] {
+  background: #ff8a3d;
+  box-shadow: 0 0 0 3px rgb(255 138 61 / 0.2);
+}
+
+/* Add version · Publish · Share in the canvas header, as one quiet group. */
+.canvas-actiongroup {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  border-radius: 10px;
+  padding: 2px;
+  background: rgb(255 255 255 / 0.025);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+.canvas-actiongroup-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: rgb(255 255 255 / 0.08);
 }
 .canvas-tool {
   position: relative;

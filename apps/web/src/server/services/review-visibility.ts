@@ -109,6 +109,22 @@ export async function handoffNewness(userId: string, handoffIds: string[]): Prom
   return result;
 }
 
+/**
+ * Records a visit to a handoff at a version that isn't its newest, for "Recent" on the dashboard. Only
+ * the time moves: the version they last saw stays as it was, so a newer version still counts as new.
+ * A first visit stores the version they opened, which isn't the newest, so it doesn't clear "new" either.
+ */
+export async function markHandoffVisited(input: { userId: string; workspaceId: string; handoffId: string; versionId: string }) {
+  (await getDatabase()
+    .prepare(
+      `INSERT INTO handoff_view (user_id, workspace_id, handoff_id, last_seen_version_id, seen_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, handoff_id)
+       DO UPDATE SET seen_at = excluded.seen_at`,
+    )
+    .run(input.userId, input.workspaceId, input.handoffId, input.versionId, new Date().toISOString()));
+}
+
 /** Records that this person has opened the handoff at its newest version. */
 export async function markHandoffSeen(input: { userId: string; workspaceId: string; handoffId: string; latestVersionId: string }) {
   (await getDatabase()

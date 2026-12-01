@@ -6,6 +6,7 @@ import { NewVersionBadge } from "@/src/components/shell/NewVersionBadge";
 import { ProjectIcon } from "@/src/components/shell/ProjectIcon";
 import { ProjectPinButton } from "@/src/components/shell/ProjectPinButton";
 import { PanelDialog } from "@/src/components/shell/PanelDialog";
+import { ProjectGrid } from "@/src/components/shell/ProjectGrid";
 
 export type ProjectCard = {
   id: string;
@@ -13,6 +14,8 @@ export type ProjectCard = {
   createdAt: string;
   handoffCount: number;
   versionCount: number;
+  /** Newest version in any of its handoffs. */
+  updatedAt?: string | null;
 };
 
 export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true, newCounts = {}, iconVersions = {}, pinnedIds = [], previews = new Map(), slugs = new Map(), pageTitle = false, actions = null, notice = null, lead = null }: {
@@ -39,14 +42,7 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
   lead?: ReactNode;
 }) {
   const pinned = new Set(pinnedIds);
-  const projects = [...unsorted].sort((a, b) => {
-    const pa = pinnedIds.indexOf(a.id);
-    const pb = pinnedIds.indexOf(b.id);
-    if (pa === -1 && pb === -1) return 0;
-    if (pa === -1) return 1;
-    if (pb === -1) return -1;
-    return pa - pb;
-  });
+  const projects = unsorted;
   return (
     <section aria-labelledby="projects-title" className="min-w-0" id="projects">
       <div className="mb-3 flex min-h-9 items-center gap-2">
@@ -74,58 +70,61 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
       {notice ? <div className="mb-4">{notice}</div> : null}
       {lead}
       {lead && projects.length ? <h2 className="mb-3 text-[13px] font-semibold text-foreground">All projects</h2> : null}
-      {projects.length ? null : (
-        <p className="workspace-empty-state mb-3 py-7 text-[12px]">{canManage ? "No projects yet. Create one to start a design handoff, or look around the Playground first." : "Nothing has been shared with you yet. When a designer invites you to a handoff, its project appears here. Until then, try the Playground."}</p>
+      {projects.length ? null : canManage ? <FirstSteps workspaceId={workspaceId} /> : (
+        <p className="workspace-empty-state mb-3 py-7 text-[12px]">Nothing has been shared with you yet. When a designer invites you to a handoff, its project appears here. Until then, try the Playground.</p>
       )}
-        <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-          {projects.map((project) => {
-            const images = previews.get(project.id) ?? [];
-            const iconSrc = iconVersions[project.id] ? `/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(project.id)}/icon?v=${iconVersions[project.id]}` : null;
-            return (
-              <li key={project.id}>
-                <article className="handoff-card group relative flex h-full flex-col overflow-hidden">
-                  <div className="handoff-card-preview project-card-preview relative aspect-[16/9] overflow-hidden">
-                    {images.length ? (
-                      <span aria-hidden="true" className="project-card-stack" data-count={images.length}>
-                        {images.map((key) => (
-                          // eslint-disable-next-line @next/next/no-img-element -- served by our asset route with its own caching.
-                          <img alt="" decoding="async" key={key} loading="lazy" src={`/api/assets/${encodeURIComponent(key)}`} />
-                        ))}
-                      </span>
-                    ) : (
-                      <span className="absolute inset-0 grid place-items-center">
-                        <ProjectIcon name={project.name} size={56} src={iconSrc} />
-                      </span>
-                    )}
-                    {newCounts[project.id] ? (
-                      <span className="absolute left-2.5 top-2.5"><NewVersionBadge label={newCounts[project.id] === 1 ? "1 new version" : `${newCounts[project.id]} new versions`} /></span>
-                    ) : null}
+      <ProjectGrid
+        items={projects.map((project) => {
+          const images = previews.get(project.id) ?? [];
+          const iconSrc = iconVersions[project.id] ? `/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(project.id)}/icon?v=${iconVersions[project.id]}` : null;
+          return {
+            id: project.id,
+            name: project.name,
+            createdAt: project.createdAt,
+            updatedAt: project.updatedAt ?? null,
+            pinOrder: pinnedIds.indexOf(project.id),
+            card: (
+              <article className="handoff-card group relative flex h-full flex-col overflow-hidden">
+                <div className="handoff-card-preview project-card-preview relative aspect-[16/9] overflow-hidden">
+                  {images.length ? (
+                    <span aria-hidden="true" className="project-card-stack" data-count={images.length}>
+                      {images.map((key) => (
+                        // eslint-disable-next-line @next/next/no-img-element -- served by our asset route with its own caching.
+                        <img alt="" decoding="async" key={key} loading="lazy" src={`/api/assets/${encodeURIComponent(key)}`} />
+                      ))}
+                    </span>
+                  ) : (
+                    <span className="absolute inset-0 grid place-items-center">
+                      <ProjectIcon name={project.name} size={56} src={iconSrc} />
+                    </span>
+                  )}
+                  {newCounts[project.id] ? (
+                    <span className="absolute left-2.5 top-2.5"><NewVersionBadge label={newCounts[project.id] === 1 ? "1 new version" : `${newCounts[project.id]} new versions`} /></span>
+                  ) : null}
+                </div>
+                <div className="flex flex-1 items-center gap-3 px-4 pb-3.5 pt-3">
+                  <ProjectIcon name={project.name} size={32} src={iconSrc} />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-[15px] font-semibold leading-5 tracking-[-0.01em] text-foreground">
+                      <Link className="handoff-card-link focus-visible:outline-none" href={`/projects/${slugs.get(project.id) ?? project.id}`}>{project.name}</Link>
+                    </h3>
+                    <p className="mt-0.5 truncate text-[12px] text-foreground-subtle">
+                      {project.handoffCount} {project.handoffCount === 1 ? "handoff" : "handoffs"} · {project.versionCount} {project.versionCount === 1 ? "version" : "versions"}
+                    </p>
                   </div>
-                  <div className="flex flex-1 items-center gap-3 px-4 pb-3.5 pt-3">
-                    <ProjectIcon name={project.name} size={32} src={iconSrc} />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-[15px] font-semibold leading-5 tracking-[-0.01em] text-foreground">
-                        <Link className="handoff-card-link focus-visible:outline-none" href={`/projects/${slugs.get(project.id) ?? project.id}`}>{project.name}</Link>
-                      </h3>
-                      <p className="mt-0.5 truncate text-[12px] text-foreground-subtle">
-                        {project.handoffCount} {project.handoffCount === 1 ? "handoff" : "handoffs"} · {project.versionCount} {project.versionCount === 1 ? "version" : "versions"}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="handoff-card-actions absolute right-2 top-2 z-10 flex items-center">
-                    <ProjectPinButton pinned={pinned.has(project.id)} projectId={project.id} projectName={project.name} />
-                    {canManage ? (
-                      <ProjectActions afterDeleteHref={`/workspace`} handoffCount={project.handoffCount} projectId={project.id} projectName={project.name} workspaceId={workspaceId} />
-                    ) : null}
-                  </div>
-                </article>
-              </li>
-            );
-          })}
-          <li>
-            <PlaygroundCard />
-          </li>
-        </ul>
+                </div>
+                <div className="handoff-card-actions absolute right-2 top-2 z-10 flex items-center">
+                  <ProjectPinButton pinned={pinned.has(project.id)} projectId={project.id} projectName={project.name} />
+                  {canManage ? (
+                    <ProjectActions afterDeleteHref={`/workspace`} handoffCount={project.handoffCount} projectId={project.id} projectName={project.name} workspaceId={workspaceId} />
+                  ) : null}
+                </div>
+              </article>
+            ),
+          };
+        })}
+        trailing={<li><PlaygroundCard /></li>}
+      />
     </section>
   );
 }
@@ -149,5 +148,35 @@ function PlaygroundCard() {
         </div>
       </div>
     </article>
+  );
+}
+
+/**
+ * A new workspace's first view: the three steps from nothing to a reviewable handoff, with the first
+ * one as the call to action, instead of a one-line "no projects yet".
+ */
+function FirstSteps({ workspaceId }: { workspaceId: string }) {
+  const steps = [
+    { title: "Create a project", body: "One per product or client. Handoffs for each flow or feature live inside it." },
+    { title: "Capture from Figma", body: "Add a handoff, then send frames from the Figma plugin with a one-time token." },
+    { title: "Publish and share", body: "Send developers and reviewers a link, or invite them to the workspace." },
+  ];
+  return (
+    <section aria-labelledby="first-steps-title" className="first-steps mb-6 rounded-[14px] border border-white/[0.07] bg-white/[0.02] p-5 sm:p-6">
+      <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#ff8a3d]">Get started</p>
+      <h2 className="mt-1 text-[17px] font-semibold tracking-[-0.02em] text-foreground" id="first-steps-title">Your first handoff in three steps</h2>
+      <ol className="mt-5 grid gap-3 sm:grid-cols-3">
+        {steps.map((step, index) => (
+          <li className="rounded-[10px] border border-white/[0.06] bg-black/20 p-4" key={step.title}>
+            <span aria-hidden="true" className="grid size-6 place-items-center rounded-full bg-white/[0.06] font-mono text-[11px] text-foreground">{index + 1}</span>
+            <h3 className="mt-3 text-[13px] font-semibold text-foreground">{step.title}</h3>
+            <p className="mt-1 text-[12px] leading-[1.5] text-foreground-subtle">{step.body}</p>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-5 max-w-[420px]">
+        <CreateProjectForm workspaceId={workspaceId} />
+      </div>
+    </section>
   );
 }

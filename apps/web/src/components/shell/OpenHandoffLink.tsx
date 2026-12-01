@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -43,7 +43,7 @@ const openCanvasWaveStyle: WaveStyleInput = {
  * takes a while, so it starts as soon as the pointer reaches the card (or the link gets focus) and is
  * usually ready by the click.
  */
-export function OpenHandoffLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+export function OpenHandoffLink({ href, children, ...linkProps }: Omit<ComponentProps<typeof Link>, "href" | "onClick" | "onFocus" | "onPointerDown" | "onPointerEnter"> & { href: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const wave = useWaveSettings();
@@ -87,7 +87,7 @@ export function OpenHandoffLink({ href, className, children }: { href: string; c
   return (
     <>
       <Link
-        className={className}
+        {...linkProps}
         href={href}
         onClick={open}
         onFocus={() => void warmPicture()}

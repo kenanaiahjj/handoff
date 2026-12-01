@@ -14,6 +14,9 @@ import { SignOutButton } from "@/app/workspace/workspace-actions";
 import { WhatsNewDialog } from "./WhatsNew";
 import type { ViewerProject } from "@/src/server/services/review-visibility";
 import { showErrorToast } from "./Toaster";
+import { OpenHandoffLink } from "./OpenHandoffLink";
+import { RecentHandoffs } from "./RecentHandoffs";
+import type { OpenedHandoff } from "@/src/server/services/workspace-activity";
 
 type Filter = "all" | "updated";
 type HomeView = "tiles" | "list";
@@ -101,6 +104,7 @@ export function ViewerHome({
   pinKeys = [],
   mentions = [],
   designerRequestPending = false,
+  recent = [],
 }: {
   /** Where the logo goes: this workspace, or the combined home. */
   homeHref: string;
@@ -121,6 +125,8 @@ export function ViewerHome({
   devTools?: ReactNode;
   /** Optional prompt above "Needs you", such as completing your profile. */
   notice?: ReactNode;
+  /** The handoffs this person opened last, newest first. */
+  recent?: OpenedHandoff[];
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -434,6 +440,15 @@ export function ViewerHome({
         {notice ? <div className="mt-8">{notice}</div> : null}
         <NeedsYou className="mt-10" initial={mentions} />
 
+        {recent.length && !query && filter === "all" ? (
+          <div className="mt-10">
+            <RecentHandoffs
+              handoffs={recent}
+              hrefFor={(handoff) => `/projects/${handoff.projectId}/handoffs/${handoff.handoffId}${resume[handoff.handoffId] ?? ""}`}
+              updatedIds={new Set(newIds)}
+            />
+          </div>
+        ) : null}
         {!projects.length ? (
           <div className="mt-16 rounded-panel border border-dashed border-border px-6 py-14 text-center">
             <p className="text-[14px] font-medium">No handoffs yet</p>
@@ -520,14 +535,14 @@ export function ViewerHome({
                 <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 lg:grid-cols-3" id={`group-items-${group.key}`}>
                   {group.items.map((handoff) => (
                     <li key={handoff.handoffId}>
-                      <Link
-                        className="viewer-tile group block overflow-hidden rounded-panel border border-border bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40"
+                      <OpenHandoffLink
+                        className="viewer-tile handoff-card group block overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40"
                         data-handoff-id={handoff.handoffId}
                         data-home-item=""
                         data-new={handoff.isNew ? "true" : "false"}
                         href={hrefFor(handoff)}
                       >
-                        <div className="viewer-tile-preview relative bg-surface-inset aspect-[16/10] overflow-hidden">
+                        <div className="viewer-tile-preview handoff-card-preview relative aspect-[16/10] overflow-hidden">
                           {handoff.previewUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element -- served by our asset route with its own caching.
                             <img alt="" className="absolute inset-x-0 top-3 mx-auto h-[calc(100%-12px)] w-auto max-w-[85%] rounded-t-[6px] object-cover object-top shadow-lg shadow-black/50 transition-transform duration-300 group-hover:-translate-y-1" decoding="async" loading="lazy" src={handoff.previewUrl} />
@@ -535,14 +550,15 @@ export function ViewerHome({
                             <span className="absolute inset-0 grid place-items-center text-[12px] text-foreground-subtle">No screens yet</span>
                           )}
                           {handoff.isNew ? (
-                            <span className="absolute left-2.5 top-2.5 inline-flex items-center rounded-[6px] bg-black/75 px-2 py-1 text-[11px] font-medium text-[#ffa264] backdrop-blur">
+                            <span className="handoff-card-status absolute left-2.5 top-2.5" data-tone="new">
+                              <span aria-hidden="true" className="handoff-card-status-dot" />
                               {handoff.changesSinceSeen ? changesLabel(handoff.changesSinceSeen) : "New version"}
                             </span>
                           ) : null}
                         </div>
-                        <div className="flex items-center gap-2 border-t border-border px-3.5 py-3">
+                        <div className="flex items-center gap-2 px-3.5 pb-3 pt-2.5">
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[13px] font-medium">{handoff.handoffName}</span>
+                            <span className="block truncate text-[13.5px] font-semibold tracking-[-0.01em]">{handoff.handoffName}</span>
                             <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] text-foreground-subtle" suppressHydrationWarning>
                               {handoff.publishedBy ? <Avatar image={handoff.publishedBy.image} name={handoff.publishedBy.name} /> : null}
                               <span className="truncate">
@@ -557,7 +573,7 @@ export function ViewerHome({
                             <path d="m6 3 5 5-5 5" />
                           </svg>
                         </div>
-                      </Link>
+                      </OpenHandoffLink>
                     </li>
                   ))}
                 </ul>

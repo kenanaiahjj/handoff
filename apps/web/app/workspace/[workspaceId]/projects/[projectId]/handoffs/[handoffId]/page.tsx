@@ -18,12 +18,14 @@ import { MobileReview, type MobileScreen } from "@/src/components/canvas/MobileR
 import { changedFrameIdsBetween } from "@/src/server/services/review-visibility";
 import { HandoffReviewSurface, type ReviewVersionSummary } from "@/src/components/canvas/HandoffReviewSurface";
 import { VersionDetails } from "@/src/components/canvas/VersionDetails";
+import { Suspense } from "react";
+import { VersionTimeline } from "./version-timeline";
 import { DeleteHandoffButton } from "@/src/components/canvas/HandoffLifecycleActions";
 import { HandoffSetupForm } from "../../handoff-setup-form";
 import { parseCompareRouteState, type CompareRouteState } from "@/src/components/canvas/compare-state";
 import { ChangelogPanel } from "@/src/components/canvas/ChangelogPanel";
 import { NewVersionNotice } from "@/src/components/canvas/NewVersionNotice";
-import { markHandoffSeen, visibleHandoffIds } from "@/src/server/services/review-visibility";
+import { markHandoffSeen, markHandoffVisited, visibleHandoffIds } from "@/src/server/services/review-visibility";
 
 /**
  * Large captures (250 MB of JSON) take tens of seconds to verify, merge and store. 300 s is the
@@ -120,7 +122,7 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
   // Opening the newest version clears this person's "New version" badge for the handoff.
   const markSeen = versions[0] && selectedVersion.id === versions[0].id
     ? () => markHandoffSeen({ userId: session.user.id, workspaceId, handoffId, latestVersionId: versions[0].id })
-    : async () => undefined;
+    : () => markHandoffVisited({ userId: session.user.id, workspaceId, handoffId, versionId: selectedVersion.id });
   const routes = await workspaceRouteSlugs(workspaceId);
   const routePath = routes.handoff(projectId, handoffId);
   const dockPanels = {
@@ -144,6 +146,16 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
           versionHref={(versionId) => routePath + "?versionId=" + encodeURIComponent(versionId)}
           versions={versions}
           visualOnly={visualOnly}
+          timeline={
+            <Suspense fallback={<p className="mt-3 text-[11px] text-foreground-subtle">Loading history…</p>}>
+              <VersionTimeline
+                currentId={selectedVersion.id}
+                publishedVersionId={handoff.publishedVersionId}
+                versionHref={(versionId) => routePath + "?versionId=" + encodeURIComponent(versionId)}
+                versions={versions.map(({ id, versionLabel, releaseNote, createdAt, createdBy }) => ({ id, versionLabel, releaseNote, createdAt: String(createdAt), createdBy }))}
+              />
+            </Suspense>
+          }
         />
         <ChangelogPanel
           endpoint={`/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/handoffs/${encodeURIComponent(handoffId)}/changelog`}

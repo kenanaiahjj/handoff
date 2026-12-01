@@ -93,7 +93,7 @@ export type OpenedHandoff = {
 };
 
 /**
- * The handoffs this person opened most recently (when they last opened the newest version), for
+ * The handoffs this person opened most recently (any version), for
  * "Recent" on the dashboard. Archived handoffs are left out; `visible` limits it for reviewers.
  */
 export async function listRecentlyOpenedHandoffs(userId: string, workspaceId: string, visible: Set<string> | null, limit = 4): Promise<OpenedHandoff[]> {

@@ -1749,7 +1749,7 @@ export function HandoffCanvas({
                 value={metadata.selectedVersionId}
               >
                 {metadata.versions.map((version, index) => (
-                  <option key={version.id} value={version.id}>{`${/^\d/.test(version.versionLabel) ? "v" : ""}${version.versionLabel}${index === 0 ? " · latest" : ""}`}</option>
+                  <option key={version.id} value={version.id}>{`${version.versionLabel}${index === 0 ? "  (latest)" : ""}`}</option>
                 ))}
               </select>
             </span>
@@ -1802,7 +1802,14 @@ export function HandoffCanvas({
               viewers={presence.viewers}
             />
           </div>
-          {dockPanels.addVersion ? <AddVersionButton form={dockPanels.addVersion} handoffName={metadata.handoffName} /> : null}
+          {/* Add version, Publish and Share sit together as one group: the things that change what others see. */}
+          <div className="canvas-actiongroup">
+          {dockPanels.addVersion ? (
+            <>
+              <AddVersionButton form={dockPanels.addVersion} handoffName={metadata.handoffName} />
+              <span aria-hidden="true" className="canvas-actiongroup-divider hidden sm:block" />
+            </>
+          ) : null}
           {/* Rendered before the viewport is ready too, so the toolbar doesn't jump when it mounts. */}
           <CanvasToolbar
             scale={viewportControls?.scale ?? null}
@@ -1820,6 +1827,7 @@ export function HandoffCanvas({
             onFit={() => viewportControls?.fitToFrame()}
             onZoomIn={() => viewportControls?.zoomIn()}
           />
+          </div>
           <button
             aria-label={(detailsPanelVisible ? "Hide" : "Show") + " the details panel"}
             aria-pressed={detailsPanelVisible}

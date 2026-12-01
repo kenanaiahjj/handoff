@@ -36,7 +36,8 @@ export async function listProjects(workspaceId: string) {
     .prepare(
       `SELECT project.id, project.name, project.created_at AS createdAt,
               COUNT(DISTINCT handoff.id) AS handoffCount,
-              COUNT(handoff_version.id) AS versionCount
+              COUNT(handoff_version.id) AS versionCount,
+              MAX(handoff_version.created_at) AS updatedAt
        FROM project
        LEFT JOIN handoff ON handoff.project_id = project.id
        LEFT JOIN handoff_version ON handoff_version.handoff_id = handoff.id

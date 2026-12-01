@@ -9,7 +9,7 @@ import { hasPendingDesignerRequest, listMembers } from "@/src/server/services/me
 import { projectIconVersions } from "@/src/server/services/project-icons";
 import { ProjectsPane, type ProjectCard } from "./projects-pane";
 import Link from "next/link";
-import { canSeeWholeWorkspace, countUpdatesByProject, filterProjectsForViewer, listViewerHome, listViewerUpdates } from "@/src/server/services/review-visibility";
+import { canSeeWholeWorkspace, countUpdatesByProject, filterProjectsForViewer, listViewerHome, listViewerUpdates, visibleHandoffIds } from "@/src/server/services/review-visibility";
 import { ViewerHome } from "@/src/components/shell/ViewerHome";
 import { listPinKeys } from "@/src/server/services/viewer-pins";
 import { listOpenMentions } from "@/src/server/services/mentions";
@@ -84,6 +84,7 @@ export default async function WorkspacePage({ params }: WorkspacePageProps) {
         homeHref="/workspace"
         notice={<ProfileNudge href={`/profile`} image={profile?.image ?? null} missing={missing} name={session.user.name} />}
         title={workspace.name}
+        recent={(await listRecentlyOpenedHandoffs(session.user.id, workspace.id, await visibleHandoffIds(workspace.id, viewer)))}
       />
     );
   }

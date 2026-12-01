@@ -21,6 +21,8 @@ type VersionDetailsProps = {
   canPublish: boolean;
   archived: boolean;
   versionHref: (versionId: string) => string;
+  /** A richer history (who, what changed, notes) shown in place of the plain list. */
+  timeline?: ReactNode;
 };
 
 const dateTime = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -62,6 +64,7 @@ export function VersionDetails({
   canPublish,
   archived,
   versionHref,
+  timeline,
 }: VersionDetailsProps) {
   const latest = versions[0];
   const isLatest = latest?.id === version.id;
@@ -148,39 +151,46 @@ export function VersionDetails({
         </p>
       </section>
 
+      <section aria-labelledby="version-history-title" className="rounded-control bg-surface p-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-[11px] font-medium text-foreground" id="version-history-title">History</h3>
+          <span className="text-[10.5px] text-foreground-subtle tabular-nums">
+            {versions.length} {versions.length === 1 ? "version" : "versions"}
+          </span>
+        </div>
+        {timeline ?? (
+          <ol className="relative mt-3 space-y-0.5">
+            {versions.map((entry) => {
+              const current = entry.id === version.id;
+              return (
+                <li key={entry.id}>
+                  <Link
+                    aria-current={current ? "page" : undefined}
+                    className={
+                      "flex min-w-0 items-center gap-2.5 rounded-control px-2 py-1.5 text-[11.5px] transition-colors " +
+                      (current ? "bg-surface-raised text-foreground" : "text-foreground-muted hover:bg-surface-raised/60 hover:text-foreground")
+                    }
+                    href={versionHref(entry.id)}
+                  >
+                    <span aria-hidden="true" className={"size-1.5 shrink-0 rounded-full " + (current ? "bg-foreground" : "bg-foreground-subtle/50")} />
+                    <span className="min-w-0 flex-1 truncate">Version {entry.versionLabel}</span>
+                    {entry.id === publishedVersionId ? <span className="text-[10px] text-success">Live</span> : null}
+                    <span className="shrink-0 text-[10.5px] text-foreground-subtle tabular-nums">{dateOnly.format(new Date(entry.createdAt))}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
       <details className="group rounded-control bg-surface p-3">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-medium text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
           <span className="flex items-center gap-1.5">
             <Chevron />
-            History
-          </span>
-          <span className="text-[10.5px] font-normal text-foreground-subtle tabular-nums">
-            {versions.length} {versions.length === 1 ? "version" : "versions"}
+            Technical details
           </span>
         </summary>
-        <ol className="relative mt-3 space-y-0.5">
-          {versions.map((entry) => {
-            const current = entry.id === version.id;
-            return (
-              <li key={entry.id}>
-                <Link
-                  aria-current={current ? "page" : undefined}
-                  className={
-                    "flex min-w-0 items-center gap-2.5 rounded-control px-2 py-1.5 text-[11.5px] transition-colors " +
-                    (current ? "bg-surface-raised text-foreground" : "text-foreground-muted hover:bg-surface-raised/60 hover:text-foreground")
-                  }
-                  href={versionHref(entry.id)}
-                >
-                  <span aria-hidden="true" className={"size-1.5 shrink-0 rounded-full " + (current ? "bg-foreground" : "bg-foreground-subtle/50")} />
-                  <span className="min-w-0 flex-1 truncate">Version {entry.versionLabel}</span>
-                  {entry.id === publishedVersionId ? <span className="text-[10px] text-success">Live</span> : null}
-                  <span className="shrink-0 text-[10.5px] text-foreground-subtle tabular-nums">{dateOnly.format(new Date(entry.createdAt))}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ol>
-        <dl className="mt-3 border-t border-border pt-2">
+        <dl className="mt-2">
           <Row label="Revision" mono>{version.sourceRevisionId ?? "—"}</Row>
           <Row label="Content hash" mono><span title={version.contentHash}>{version.contentHash.slice(0, 12)}</span></Row>
         </dl>
