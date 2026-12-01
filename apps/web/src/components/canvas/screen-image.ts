@@ -6,6 +6,8 @@ import { showCopyNotice } from "./CopyNotice";
 export type PageRect = { x: number; y: number; width: number; height: number };
 /** A freehand stroke from Annotate mode, in Figma page units. */
 export type MarkupStroke = { id: string; color: string; width: number; highlighter: boolean; points: Array<[number, number]> };
+/** A private sticky note at a page point (its top-left corner). */
+export type MarkupNote = { id: string; x: number; y: number; text: string; color: string };
 
 /** Largest image edge we draw, so a row of tall screens stays within what browsers and Slack accept. */
 const maxEdge = 8000;
@@ -87,7 +89,60 @@ export function drawStrokes(context: CanvasRenderingContext2D, strokes: MarkupSt
  * Draws an area of the page as one PNG: every screen inside it from its captured image, plus any
  * strokes on top. Several screens come out side by side as they sit on the canvas.
  */
-export async function renderPageArea(area: PageRect, screens: CanvasFrameOption[], strokes: MarkupStroke[] = []) {
+/**
+ * Sticky notes as they look on the canvas: a light card tinted with the note's colour, a coloured top
+ * bar and the wrapped text. `scale` maps page units to image pixels; `unit` is image pixels per
+ * on-screen pixel at the zoom the snapshot was taken, so notes keep the size they had on screen.
+ */
+function drawNotes(context: CanvasRenderingContext2D, notes: MarkupNote[], area: PageRect, scale: number, unit: number) {
+  const width = 208 * unit;
+  const pad = 10 * unit;
+  const bar = 22 * unit;
+  const lineHeight = 17 * unit;
+  for (const note of notes) {
+    if (!note.text.trim()) continue;
+    const left = (note.x - area.x) * scale;
+    const top = (note.y - area.y) * scale;
+    context.save();
+    context.font = `${12.5 * unit}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+    const lines: string[] = [];
+    for (const paragraph of note.text.split("\n")) {
+      let line = "";
+      for (const word of paragraph.split(/\s+/)) {
+        const next = line ? `${line} ${word}` : word;
+        if (line && context.measureText(next).width > width - pad * 2) {
+          lines.push(line);
+          line = word;
+        } else line = next;
+      }
+      lines.push(line);
+    }
+    const height = bar + pad * 0.6 + lines.length * lineHeight + pad;
+    context.shadowColor = "rgba(0,0,0,0.35)";
+    context.shadowBlur = 18 * unit;
+    context.shadowOffsetY = 6 * unit;
+    context.fillStyle = "#fffaf0";
+    context.beginPath();
+    context.roundRect(left, top, width, height, 8 * unit);
+    context.fill();
+    context.shadowColor = "transparent";
+    context.globalAlpha = 0.22;
+    context.fillStyle = note.color;
+    context.fill();
+    context.globalAlpha = 1;
+    context.save();
+    context.clip();
+    context.fillStyle = note.color;
+    context.fillRect(left, top, width, 4 * unit);
+    context.restore();
+    context.fillStyle = "#1f1a12";
+    context.textBaseline = "top";
+    lines.forEach((line, index) => context.fillText(line, left + pad, top + bar + pad * 0.6 + index * lineHeight - 4 * unit));
+    context.restore();
+  }
+}
+
+export async function renderPageArea(area: PageRect, screens: CanvasFrameOption[], strokes: MarkupStroke[] = [], extras: { notes?: MarkupNote[]; noteScale?: number } = {}) {
   const inside = screens.filter((screen) => intersects(screenRect(screen), area));
   const scale = exportScale(inside.length ? inside : screens, area);
   const canvas = document.createElement("canvas");
@@ -101,6 +156,7 @@ export async function renderPageArea(area: PageRect, screens: CanvasFrameOption[
     context.drawImage(images[index], (screen.sourceX - area.x) * scale, (screen.sourceY - area.y) * scale, screen.sourceWidth * scale, screen.sourceHeight * scale);
   });
   drawStrokes(context, strokes, area, scale);
+  if (extras.notes?.length) drawNotes(context, extras.notes, area, scale, scale * (extras.noteScale ?? 1));
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) throw new Error("The browser could not export this image.");
   return blob;

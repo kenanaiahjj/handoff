@@ -1,14 +1,14 @@
 "use client";
 
-import { markupColors } from "./useCanvasMarkup";
+import { markupColors, type MarkupTip } from "./useCanvasMarkup";
 
-/** Floats above the canvas toolbar in Draw mode: colour, pen or highlighter, undo, clear and snapshot. */
-export function MarkupBar({ color, highlighter, strokeCount, onColor, onHighlighter, onUndo, onClear, onSnapshot, onDone }: {
+/** Floats above the canvas toolbar in Draw mode: pen, highlighter or note, colour, undo, clear and snapshot. */
+export function MarkupBar({ color, tip, count, onColor, onTip, onUndo, onClear, onSnapshot, onDone }: {
   color: string;
-  highlighter: boolean;
-  strokeCount: number;
+  tip: MarkupTip;
+  count: number;
   onColor: (color: string) => void;
-  onHighlighter: (highlighter: boolean) => void;
+  onTip: (tip: MarkupTip) => void;
   onUndo: () => void;
   onClear: () => void;
   onSnapshot: () => void;
@@ -16,11 +16,12 @@ export function MarkupBar({ color, highlighter, strokeCount, onColor, onHighligh
 }) {
   return (
     <div aria-label="Draw" className="canvas-floatbar canvas-selectionbar" data-canvas-chrome="" role="toolbar">
-      <span className="whitespace-nowrap px-2 text-[12px] font-medium text-foreground" title="Only you see your drawings. They stay on this device.">Draw · only you</span>
+      <span className="whitespace-nowrap px-2 text-[12px] font-medium text-foreground" title="Only you see your drawings and notes. They stay with your account.">Draw · only you</span>
       <span aria-hidden="true" className="canvas-floatbar-divider" />
       <div aria-label="Tip" className="flex items-center gap-0.5" role="group">
-        <button aria-pressed={!highlighter} className="canvas-tool" onClick={() => onHighlighter(false)} title="Pen" type="button">Pen</button>
-        <button aria-pressed={highlighter} className="canvas-tool" onClick={() => onHighlighter(true)} title="Highlighter" type="button">Highlight</button>
+        <button aria-pressed={tip === "pen"} className="canvas-tool" onClick={() => onTip("pen")} title="Pen" type="button">Pen</button>
+        <button aria-pressed={tip === "highlighter"} className="canvas-tool" onClick={() => onTip("highlighter")} title="Highlighter" type="button">Highlight</button>
+        <button aria-pressed={tip === "note"} className="canvas-tool" onClick={() => onTip("note")} title="Note: click anywhere to leave yourself a sticky note" type="button">Note</button>
       </div>
       <span aria-hidden="true" className="canvas-floatbar-divider" />
       <div aria-label="Colour" className="flex items-center gap-1 px-1" role="radiogroup">
@@ -40,8 +41,8 @@ export function MarkupBar({ color, highlighter, strokeCount, onColor, onHighligh
         ))}
       </div>
       <span aria-hidden="true" className="canvas-floatbar-divider" />
-      <button className="canvas-tool" disabled={!strokeCount} onClick={onUndo} title="Undo the last stroke (⌘Z)" type="button">Undo</button>
-      <button className="canvas-tool" disabled={!strokeCount} onClick={onClear} title="Remove all your drawings on this version" type="button">Clear</button>
+      <button className="canvas-tool" onClick={onUndo} title="Undo (⌘Z)" type="button">Undo</button>
+      <button className="canvas-tool" disabled={!count} onClick={onClear} title="Remove all your drawings and notes on this handoff (Undo brings them back)" type="button">Clear</button>
       <button className="canvas-tool" onClick={onSnapshot} title="Copy the marked-up screens as an image, to paste into a comment or ticket" type="button">Snapshot</button>
       <button className="canvas-tool" onClick={onDone} title="Stop drawing (Esc)" type="button">Done</button>
     </div>

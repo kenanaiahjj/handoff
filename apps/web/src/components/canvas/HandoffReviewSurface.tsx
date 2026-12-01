@@ -287,6 +287,8 @@ export function HandoffReviewSurface({
     canComment: canComment ?? canAnnotate,
     commentIdentity: commentIdentity ?? null,
     canUseLocalPreview,
+    // Signed-in workspace members keep their markup on their account; public links keep it on the device.
+    markupEndpoint: publicReviewShareId ? null : `/api/me/markup/${encodeURIComponent(handoffId)}`,
     team: team ?? null,
     features: features ?? allFeaturesOn,
   };

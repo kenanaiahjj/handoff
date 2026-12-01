@@ -85,6 +85,8 @@ export type ReviewMetadata = {
   canComment: boolean;
   commentIdentity: CommentIdentity | null;
   canUseLocalPreview: boolean;
+  /** Where this person's private drawings and notes are saved; absent keeps them on this device. */
+  markupEndpoint?: string | null;
   /** Project team for the Info tab; null hides the tab (e.g. anonymous public review links). */
   team: ProjectTeamMember[] | null;
   /** Canvas features this viewer's role gets; owners choose them in Settings → Features by role. */
@@ -581,7 +583,13 @@ export function HandoffCanvas({
   // Tools that take the pointer over from pan and select: the eyedropper (E) and Draw (P).
   const [canvasTool, setCanvasTool] = useState<"eyedropper" | "draw" | null>(null);
   const eyedropper = useCanvasEyedropper(canvasScreens, canvasTool === "eyedropper");
-  const markup = useCanvasMarkup(`asbir-markup:${handoffId}:${metadata.selectedVersionId}`, screens, canvasTool === "draw");
+  const markup = useCanvasMarkup({
+    handoffId,
+    versionId: metadata.selectedVersionId,
+    endpoint: metadata.markupEndpoint ?? null,
+    screens,
+    active: canvasTool === "draw",
+  });
   // Follow: whose view this canvas copies, if anyone's. Any pan or zoom of your own stops it.
   const [followingUserId, setFollowingUserId] = useState<string | null>(null);
   const viewportControlsRef = useRef(viewportControls);
@@ -2236,7 +2244,7 @@ export function HandoffCanvas({
             <button aria-pressed={canvasTool === "eyedropper"} className="canvas-tool" onClick={() => chooseCanvasTool("eyedropper")} title="Eyedropper: click a pixel to copy its colour and see the nearest token (E)" type="button">
               <EyedropperIcon /><span className="sr-only">Eyedropper</span>
             </button>
-            <button aria-pressed={canvasTool === "draw"} className="canvas-tool" onClick={() => chooseCanvasTool("draw")} title="Draw: private pen and highlighter, then snapshot to the clipboard (P)" type="button">
+            <button aria-pressed={canvasTool === "draw"} className="canvas-tool" onClick={() => chooseCanvasTool("draw")} title="Draw: private pen, highlighter and notes only you see, then snapshot to the clipboard (P)" type="button">
               <PenIcon /><span className="sr-only">Draw</span>
             </button>
           </div>
@@ -2408,14 +2416,14 @@ export function HandoffCanvas({
         {canvasTool === "draw" ? (
           <MarkupBar
             color={markup.color}
-            highlighter={markup.highlighter}
+            count={markup.count}
             onClear={markup.clear}
             onColor={markup.setColor}
             onDone={() => setCanvasTool(null)}
-            onHighlighter={markup.setHighlighter}
             onSnapshot={() => void markup.snapshot(selectedFrame)}
+            onTip={markup.setTip}
             onUndo={() => markup.undo()}
-            strokeCount={markup.strokes.length}
+            tip={markup.tip}
           />
         ) : selectedScreens.length && !removalSelecting ? (
           <ScreenSelectionBar
