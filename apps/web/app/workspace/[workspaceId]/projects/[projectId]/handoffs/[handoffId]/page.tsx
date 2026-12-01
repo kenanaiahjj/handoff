@@ -17,7 +17,7 @@ import { MentionProvider } from "@/src/components/comments/mentions";
 import { MobileReview, type MobileScreen } from "@/src/components/canvas/MobileReview";
 import { changedFrameIdsBetween } from "@/src/server/services/review-visibility";
 import { HandoffReviewSurface, type ReviewVersionSummary } from "@/src/components/canvas/HandoffReviewSurface";
-import { CanvasPublicationStatus } from "@/src/components/canvas/CanvasPublicationStatus";
+import { VersionDetails } from "@/src/components/canvas/VersionDetails";
 import { DeleteHandoffButton } from "@/src/components/canvas/HandoffLifecycleActions";
 import { HandoffSetupForm } from "../../handoff-setup-form";
 import { parseCompareRouteState, type CompareRouteState } from "@/src/components/canvas/compare-state";
@@ -126,46 +126,25 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
   const dockPanels = {
     version: canCreateVersion ? (
       <div className="space-y-3">
-        <section aria-label="Version details" className="rounded-control bg-surface p-3">
-          <p className="text-[12px] font-medium text-foreground-subtle">Release note</p>
-          <p className="mt-2 text-[12px] leading-5 text-foreground">{version.releaseNote || "No release note was provided for this snapshot."}</p>
-          <p className="mt-2 font-mono text-[9px] text-foreground-subtle">{visualOnly ? "Visual-only snapshot" : `${nodeCount} captured elements`} · {version.source}</p>
-          {captureScope ? <p className="mt-1 text-[10px] leading-4 text-foreground-muted">Capture scope · {captureScope}</p> : null}
-          <p className="mt-3 border-t border-border pt-3 text-[10px] leading-4 text-foreground-subtle">
-            {visualOnly
-              ? "Uploaded pixels are frozen in this version. Exact padding, margins, and token bindings need a structured Figma capture."
-              : "This render and its measurements are pinned to this version. Later source edits do not change it."}
-          </p>
-          <CanvasPublicationStatus
-            versionId={selectedVersion.id}
-            latestVersionId={versions[0]?.id ?? selectedVersion.id}
-            publishedVersionId={handoff.publishedVersionId}
-            canPublish={canManageHandoffs}
-          />
-          {handoff.archivedAt ? <p className="mt-3 border-t border-border pt-3 text-[10px] leading-4 text-foreground-subtle">This handoff is archived. Unarchive it from the project page to list it again.</p> : null}
-        </section>
-        <details className="rounded-control bg-surface p-3">
-          <summary className="cursor-pointer text-[11px] font-medium text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Version history and capture details</summary>
-          <ol className="mt-3 space-y-1">
-            {versions.map((entry) => (
-              <li key={entry.id}>
-                <Link
-                  aria-current={entry.id === selectedVersion.id ? "page" : undefined}
-                  className={"flex min-w-0 items-center justify-between gap-2 rounded-control px-2 py-2 text-[11px] " + (entry.id === selectedVersion.id ? "bg-surface-raised text-foreground" : "text-foreground-muted hover:bg-surface-raised hover:text-foreground")}
-                  href={routePath + "?versionId=" + encodeURIComponent(entry.id)}
-                >
-                  <span>Version {entry.versionLabel}</span>
-                  <span className="text-right text-[9px] text-foreground-subtle">{new Date(entry.createdAt).toLocaleDateString()}</span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-          <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 border-t border-border pt-3 text-[10px]">
-            <dt className="text-foreground-subtle">Captured</dt><dd className="text-right text-foreground-muted">{new Date(version.capturedAt).toLocaleString()}</dd>
-            <dt className="text-foreground-subtle">Revision</dt><dd className="truncate text-right font-mono text-foreground-muted">{version.sourceRevisionId ?? "Not provided"}</dd>
-            <dt className="text-foreground-subtle">Content hash</dt><dd className="truncate text-right font-mono text-foreground-muted" title={version.contentHash}>{version.contentHash.slice(0, 12)}…</dd>
-          </dl>
-        </details>
+        <VersionDetails
+          archived={Boolean(handoff.archivedAt)}
+          canPublish={canManageHandoffs}
+          captureScope={captureScope}
+          nodeCount={nodeCount}
+          publishedVersionId={handoff.publishedVersionId}
+          version={{
+            id: selectedVersion.id,
+            versionLabel: selectedVersion.versionLabel,
+            releaseNote: version.releaseNote,
+            source: version.source,
+            capturedAt: String(version.capturedAt),
+            sourceRevisionId: version.sourceRevisionId ?? null,
+            contentHash: version.contentHash,
+          }}
+          versionHref={(versionId) => routePath + "?versionId=" + encodeURIComponent(versionId)}
+          versions={versions}
+          visualOnly={visualOnly}
+        />
         <ChangelogPanel
           endpoint={`/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/handoffs/${encodeURIComponent(handoffId)}/changelog`}
           versions={versions.map(({ id, versionLabel }) => ({ id, versionLabel }))}
