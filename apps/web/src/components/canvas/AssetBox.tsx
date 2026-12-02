@@ -68,6 +68,8 @@ function writeItems(key: string, items: AssetBoxItem[]) {
   }
 }
 
+/** What tumbles out when the box is emptied: design odds and ends, for fun. */
+const SPILL = ["🎨", "✏️", "📐", "💎", "⭐️", "🧩", "📱", "🪄", "🖼️", "✨", "🖍️", "📎", "🔮", "🍩"];
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** A cut-out of the screen image, sized to fit a tile, without loading anything but the screen image. */
@@ -271,6 +273,72 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
   }, [commit, fly, gulp, say]);
 
   const remove = useCallback((key: string) => commit(itemsRef.current.filter((item) => item.key !== key)), [commit]);
+
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  /** Emptying in progress: the box stays up with its flaps open until everything has spilled out. */
+  const [emptying, setEmptying] = useState(false);
+  /**
+   * Emptying the box: the tiles dissolve up out of the panel, the panel closes, then the box tips
+   * onto its side, a handful of odds and ends spills out in an arc and tumbles away, and it rights itself.
+   */
+  const empty = useCallback(() => {
+    if (reducedMotion() || !itemsRef.current.length) {
+      commit([]);
+      return;
+    }
+    setEmptying(true);
+    const tiles = [...(panelRef.current?.querySelectorAll<HTMLElement>(".asset-tile") ?? [])];
+    tiles.forEach((tile, index) => tile.animate([
+      { transform: "none", filter: "blur(0)", opacity: 1 },
+      { transform: "translateY(-14px) scale(0.86)", filter: "blur(6px)", opacity: 0 },
+    ], { duration: 280, delay: Math.min(index, 8) * 35, easing: "cubic-bezier(0.4, 0, 0.6, 1)", fill: "forwards" }));
+    const dissolve = 280 + Math.min(tiles.length - 1, 8) * 35;
+
+    window.setTimeout(() => {
+      setOpen(false);
+      const crate = crateRef.current;
+      const inside = insideRef.current?.getBoundingClientRect();
+      // Tip over onto its right side (pivoting on that bottom corner), give a shake, then rock back upright.
+      if (crate) crate.style.transformOrigin = "88% 92%";
+      const tip = crate?.animate([
+        { transform: "rotate(0deg)", offset: 0 },
+        { transform: "rotate(62deg)", offset: 0.28, easing: "cubic-bezier(0.3, 0, 0.3, 1)" },
+        { transform: "rotate(56deg)", offset: 0.4 },
+        { transform: "rotate(64deg)", offset: 0.5 },
+        { transform: "rotate(60deg)", offset: 0.62, easing: "cubic-bezier(0.5, 0, 0.2, 1.4)" },
+        { transform: "rotate(0deg)", offset: 1 },
+      ], { duration: 1250, easing: "ease-in-out" });
+      if (tip && crate) tip.onfinish = tip.oncancel = () => { crate.style.transformOrigin = ""; };
+      // What was inside pours out of the mouth and falls away, spinning.
+      if (inside) {
+        // Where the open top points once the box is on its side.
+        const mouth = { x: inside.left + inside.width * 1.1, y: inside.top + inside.height * 0.38 };
+        // Not what was inside: a playful handful of odds and ends tumbling out.
+        const picks = [...SPILL].sort(() => Math.random() - 0.5).slice(0, 9);
+        picks.forEach((glyph, index) => {
+          const bit = document.createElement("span");
+          bit.className = "asset-spill";
+          bit.textContent = glyph;
+          Object.assign(bit.style, { left: `${mouth.x}px`, top: `${mouth.y}px`, fontSize: `${20 + Math.round(Math.random() * 12)}px` });
+          document.body.appendChild(bit);
+          const reach = 30 + index * 16 + Math.random() * 26;
+          const rise = 30 + Math.random() * 46;
+          const spin = (Math.random() < 0.5 ? 1 : -1) * (140 + Math.random() * 260);
+          const spill = bit.animate([
+            { transform: "translate(0, 0) scale(0.4) rotate(0deg)", opacity: 0 },
+            { transform: `translate(${reach * 0.25}px, ${-rise * 0.8}px) scale(1) rotate(${spin * 0.15}deg)`, opacity: 1, offset: 0.18 },
+            { transform: `translate(${reach * 0.6}px, ${-rise}px) scale(1) rotate(${spin * 0.45}deg)`, opacity: 1, offset: 0.4 },
+            { transform: `translate(${reach}px, ${120 + Math.random() * 40}px) scale(0.85) rotate(${spin}deg)`, opacity: 0 },
+          ], { duration: 950, delay: 280 + index * 55, easing: "cubic-bezier(0.35, 0, 0.65, 1)", fill: "both" });
+          spill.onfinish = spill.oncancel = () => bit.remove();
+        });
+      }
+      window.setTimeout(() => {
+        commit([]);
+        setEmptying(false);
+      }, 1300);
+    }, dissolve);
+  }, [commit]);
   const toggleOpen = useCallback(() => setOpen((value) => !value), []);
   const has = useCallback((key: string) => items.some((item) => item.key === key), [items]);
 
@@ -357,7 +425,7 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
     if (apiRef) apiRef.current = api;
   }, [api, apiRef]);
   const count = shown.length;
-  const visible = count > 0 || dragging || open;
+  const visible = count > 0 || dragging || open || emptying;
 
   // The box sits bottom-left of the canvas; when the canvas is narrow enough that a bottom bar (the
   // tools, the selection bar) reaches under it, it rises to sit just above the highest such bar.
@@ -403,7 +471,7 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
   const dock = (
       <div className="asset-box" data-open={open || undefined} data-visible={visible || undefined} data-canvas-chrome="" ref={boxRef} style={lift ? { bottom: `calc(${lift}px + env(safe-area-inset-bottom))` } : undefined}>
         {open ? (
-          <div aria-label="Asset box" className="asset-box-panel" role="dialog">
+          <div aria-label="Asset box" className="asset-box-panel" ref={panelRef} role="dialog">
             <div className="flex items-center justify-between gap-2 px-3 pt-3">
               <div>
                 <p className="text-[13px] font-semibold text-foreground">Asset box</p>
@@ -456,7 +524,7 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
                   <span className="relative">{progress ? `Packing ${progress.done} of ${progress.total}…` : `Download all · ${count}`}</span>
                   {celebrate ? <Burst key={celebrate} /> : null}
                 </button>
-                <button className="mt-1.5 w-full text-center text-[11px] text-foreground-subtle hover:text-foreground" onClick={() => commit([])} type="button">Empty the box</button>
+                <button className="mt-1.5 w-full text-center text-[11px] text-foreground-subtle hover:text-foreground" disabled={emptying} onClick={empty} type="button">Empty the box</button>
               </div>
             ) : null}
           </div>
@@ -497,7 +565,7 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
           type="button"
         >
           {/* Open while its contents are showing, something is on its way in, or a screen is dragged over. */}
-          <AssetCrate crateRef={crateRef} insideRef={insideRef} open={open || dragging || over || inFlight > 0} peek={hovering} />
+          <AssetCrate crateRef={crateRef} insideRef={insideRef} open={open || dragging || over || inFlight > 0 || emptying} peek={hovering} />
           {count ? <span className="asset-box-count" key={count}>{count}</span> : null}
           {dragging ? <span className="asset-box-droplabel">{over ? "Let go to add" : "Drop here"}</span> : null}
         </button>

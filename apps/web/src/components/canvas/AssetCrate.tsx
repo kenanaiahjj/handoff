@@ -161,7 +161,7 @@ export function AssetCrate({ open, peek, crateRef, insideRef }: {
         <path d={path(BAA, BA0, TA0, TAA)} fill={`url(#${id}-right)`} />
         {/* A glossy streak across the lit face. */}
         <path d={path(T0A, plus(T0A, scale(AX, EDGE * 0.42)), plus(B0A, scale(AX, EDGE * 0.12)), plus(T0A, scale(UP, -HEIGHT * 0.78)))} fill={`url(#${id}-gloss)`} />
-        <path d={path(B0A, BAA, BA0)} fill="none" stroke="rgb(255 255 255 / 0.22)" strokeLinejoin="round" strokeWidth="0.7" vectorEffect="non-scaling-stroke" />
+        <path d={`M${B0A.join(" ")}L${BAA.join(" ")}L${BA0.join(" ")}`} fill="none" stroke="rgb(255 255 255 / 0.22)" strokeLinejoin="round" strokeWidth="0.7" vectorEffect="non-scaling-stroke" />
         <path d={`M${BAA.join(" ")}L${TAA.join(" ")}`} stroke="rgb(255 255 255 / 0.55)" strokeWidth="0.8" vectorEffect="non-scaling-stroke" />
         <path d={`M${B0A.join(" ")}L${T0A.join(" ")}M${BA0.join(" ")}L${TA0.join(" ")}`} stroke="rgb(255 255 255 / 0.3)" strokeWidth="0.7" vectorEffect="non-scaling-stroke" />
         <path d={`M${T0A.join(" ")}L${TAA.join(" ")}L${TA0.join(" ")}`} fill="none" stroke="rgb(255 255 255 / 0.85)" strokeLinejoin="round" strokeWidth="0.9" vectorEffect="non-scaling-stroke" />
