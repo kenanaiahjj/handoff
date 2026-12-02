@@ -6,8 +6,8 @@ import { ViewAsSwitcher } from "./ViewAsSwitcher";
 import { QuickOpen } from "./QuickOpen";
 import { SearchButton } from "./SearchButton";
 import { InstallAppButton } from "./InstallAppButton";
-import { BrandMark } from "./BrandMark";
 import { ProjectIcon } from "./ProjectIcon";
+import { SidebarProjectTree, type SidebarTreeProject } from "./SidebarProjectTree";
 import { HandoffTabs } from "./HandoffTabs";
 import { SidebarToggle } from "./SidebarToggle";
 import { NotificationSettingsButton } from "./NotificationSettingsButton";
@@ -38,6 +38,10 @@ export type WorkspaceNavSection = {
   /** A small logo shown before the label (the workspace logo). */
   imageUrl?: string | null;
   items: WorkspaceNavItem[];
+  /** Projects as folders that open to their handoffs. */
+  tree?: SidebarTreeProject[];
+  /** Folders open to their handoffs (designers and owners). */
+  showChildren?: boolean;
 };
 
 export type WorkspaceBreadcrumb = {
@@ -97,14 +101,20 @@ function NavigationSections({ sections }: { sections: WorkspaceNavSection[] }) {
     <div className="space-y-5">
       {sections.map((section) => (
         <section aria-label={section.label} key={section.label}>
-          {section.hideLabel ? null : (
+          {section.tree ? (
+            <>
+              <h2 className="sidebar-section-label">{section.label}</h2>
+              <SidebarProjectTree projects={section.tree} showChildren={Boolean(section.showChildren)} />
+            </>
+          ) : null}
+          {section.tree || section.hideLabel ? null : (
             <h2 className="flex items-center gap-2 px-2.5 pb-1.5 text-[12px] font-medium text-foreground-subtle">
               {/* eslint-disable-next-line @next/next/no-img-element -- small logo from our own route. */}
               {section.imageUrl ? <img alt="" className="size-4 rounded-[4px] object-cover" height={16} src={section.imageUrl} width={16} /> : null}
               {section.label}
             </h2>
           )}
-          <ul className="space-y-0.5">
+          {section.items.length ? <ul className="space-y-0.5">
             {section.items.map((item) => (
               <li key={`${item.label}:${item.href}`}>
                 <Link
@@ -117,7 +127,7 @@ function NavigationSections({ sections }: { sections: WorkspaceNavSection[] }) {
                 </Link>
               </li>
             ))}
-          </ul>
+          </ul> : null}
         </section>
       ))}
     </div>
@@ -131,10 +141,23 @@ async function SidebarContents({ user, workspace, navSections }: Omit<WorkspaceS
     : ((await getDatabase().prepare(`SELECT image FROM "user" WHERE email = ?`).get(user.email)) as { image: string | null } | undefined)?.image ?? null;
   const roleLabel = workspace?.role ? workspaceRoleLabel(workspace.role) : null;
   const subtitle = roleLabel ?? user.email;
+  const memberCount = workspace?.id
+    ? (((await getDatabase().prepare("SELECT COUNT(*)::int AS count FROM workspace_membership WHERE workspace_id = ?").get(workspace.id).catch(() => undefined)) as { count: number } | undefined)?.count ?? null)
+    : null;
+  const logo = navSections[0]?.imageUrl ?? null;
+  const workspaceName = workspace?.name ?? "Asbir Handoff";
+  const initials = workspaceName.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("") || "A";
   return (
     <>
-      <Link aria-label="Asbir Handoff home" className="flex h-12 items-center gap-2 px-4" href="/workspace">
-        <BrandMark />
+      <Link aria-label={`${workspaceName} home`} className="sidebar-workspace" href="/workspace">
+        <span className="sidebar-workspace-mark">
+          {/* eslint-disable-next-line @next/next/no-img-element -- small logo from our own route. */}
+          {logo ? <img alt="" className="size-full object-cover" src={logo} /> : initials}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] font-semibold leading-5 tracking-[-0.01em] text-foreground">{workspaceName}</span>
+          {memberCount !== null ? <span className="block text-[11.5px] leading-4 text-foreground-subtle">{memberCount} {memberCount === 1 ? "member" : "members"}</span> : null}
+        </span>
       </Link>
       {workspace?.id ? <div className="px-3 pt-1"><SearchButton /></div> : null}
       <nav aria-label="Workspace navigation" className="min-h-0 flex-1 overflow-y-auto px-3 py-4">

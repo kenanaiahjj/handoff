@@ -66,7 +66,7 @@ export function ProjectGrid({ items, trailing }: { items: ProjectGridItem[]; tra
         </div>
       ) : null}
       {shown.length || !needle ? (
-        <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+        <ul className="folder-grid">
           {shown.map((item) => <li key={item.id}>{item.card}</li>)}
           {needle ? null : trailing}
         </ul>

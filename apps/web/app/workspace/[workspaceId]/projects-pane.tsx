@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { ProjectActions } from "@/src/components/shell/ProjectActions";
 import { CreateProjectForm } from "../workspace-actions";
 import { NewVersionBadge } from "@/src/components/shell/NewVersionBadge";
-import { ProjectIcon } from "@/src/components/shell/ProjectIcon";
+import { ProjectFolder } from "@/src/components/shell/ProjectFolder";
+import { folderThemeFor } from "@/src/components/shell/folder-theme";
 import { ProjectPinButton } from "@/src/components/shell/ProjectPinButton";
 import { PanelDialog } from "@/src/components/shell/PanelDialog";
 import { ProjectGrid } from "@/src/components/shell/ProjectGrid";
@@ -18,7 +18,7 @@ export type ProjectCard = {
   updatedAt?: string | null;
 };
 
-export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true, newCounts = {}, iconVersions = {}, pinnedIds = [], previews = new Map(), slugs = new Map(), pageTitle = false, actions = null, notice = null, lead = null }: {
+export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true, newCounts = {}, pinnedIds = [], previews = new Map(), slugs = new Map(), pageTitle = false, actions = null, notice = null, lead = null, after = null, contributors = new Map() }: {
   workspaceId: string;
   projects: ProjectCard[];
   canManage?: boolean;
@@ -40,6 +40,10 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
   notice?: ReactNode;
   /** A section above the cards (such as Recent); the cards then get an "All projects" heading. */
   lead?: ReactNode;
+  /** Sections below the folders (recent handoffs, handoffers). */
+  after?: ReactNode;
+  /** Up to three people who published in each project, for the folder avatars. */
+  contributors?: Map<string, Array<{ name: string; image: string | null }>>;
 }) {
   const pinned = new Set(pinnedIds);
   const projects = unsorted;
@@ -75,8 +79,6 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
       )}
       <ProjectGrid
         items={projects.map((project) => {
-          const images = previews.get(project.id) ?? [];
-          const iconSrc = iconVersions[project.id] ? `/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(project.id)}/icon?v=${iconVersions[project.id]}` : null;
           return {
             id: project.id,
             name: project.name,
@@ -84,70 +86,26 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
             updatedAt: project.updatedAt ?? null,
             pinOrder: pinnedIds.indexOf(project.id),
             card: (
-              <article className="handoff-card group relative flex h-full flex-col overflow-hidden">
-                <div className="handoff-card-preview project-card-preview relative aspect-[16/9] overflow-hidden">
-                  {images.length ? (
-                    <span aria-hidden="true" className="project-card-stack" data-count={images.length}>
-                      {images.map((key) => (
-                        // eslint-disable-next-line @next/next/no-img-element -- served by our asset route with its own caching.
-                        <img alt="" decoding="async" key={key} loading="lazy" src={`/api/assets/${encodeURIComponent(key)}`} />
-                      ))}
-                    </span>
-                  ) : (
-                    <span className="absolute inset-0 grid place-items-center">
-                      <ProjectIcon name={project.name} size={56} src={iconSrc} />
-                    </span>
-                  )}
-                  {newCounts[project.id] ? (
-                    <span className="absolute left-2.5 top-2.5"><NewVersionBadge label={newCounts[project.id] === 1 ? "1 new version" : `${newCounts[project.id]} new versions`} /></span>
-                  ) : null}
-                </div>
-                <div className="flex flex-1 items-center gap-3 px-4 pb-3.5 pt-3">
-                  <ProjectIcon name={project.name} size={32} src={iconSrc} />
-                  <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-[15px] font-semibold leading-5 tracking-[-0.01em] text-foreground">
-                      <Link className="handoff-card-link focus-visible:outline-none" href={`/projects/${slugs.get(project.id) ?? project.id}`}>{project.name}</Link>
-                    </h3>
-                    <p className="mt-0.5 truncate text-[12px] text-foreground-subtle">
-                      {project.handoffCount} {project.handoffCount === 1 ? "handoff" : "handoffs"} · {project.versionCount} {project.versionCount === 1 ? "version" : "versions"}
-                    </p>
-                  </div>
-                </div>
-                <div className="handoff-card-actions absolute right-2 top-2 z-10 flex items-center">
+              <ProjectFolder
+                actions={<>
                   <ProjectPinButton pinned={pinned.has(project.id)} projectId={project.id} projectName={project.name} />
-                  {canManage ? (
-                    <ProjectActions afterDeleteHref={`/workspace`} handoffCount={project.handoffCount} projectId={project.id} projectName={project.name} workspaceId={workspaceId} />
-                  ) : null}
-                </div>
-              </article>
+                  {canManage ? <ProjectActions afterDeleteHref={`/workspace`} handoffCount={project.handoffCount} projectId={project.id} projectName={project.name} workspaceId={workspaceId} /> : null}
+                </>}
+                badge={newCounts[project.id] ? <NewVersionBadge label={newCounts[project.id] === 1 ? "1 new version" : `${newCounts[project.id]} new versions`} /> : null}
+                contributors={contributors.get(project.id) ?? []}
+                href={`/projects/${slugs.get(project.id) ?? project.id}`}
+                meta={`${project.handoffCount} ${project.handoffCount === 1 ? "handoff" : "handoffs"} · ${project.versionCount} ${project.versionCount === 1 ? "version" : "versions"}`}
+                name={project.name}
+                theme={folderThemeFor(project.id)}
+                updatedAt={project.updatedAt ?? null}
+              />
             ),
           };
         })}
-        trailing={<li><PlaygroundCard /></li>}
+        trailing={<li><ProjectFolder chip={<span className="folder-chip" data-tone="sample">Sample</span>} contributors={[]} href="/playground" meta="Sample app · try Compare and Inspect" name="Playground" theme="graphite" updatedAt={null} /></li>}
       />
+      {after}
     </section>
-  );
-}
-
-/** The shared sample project everyone can open, view-only (see app/playground). */
-function PlaygroundCard() {
-  return (
-    <article className="handoff-card group relative flex h-full flex-col overflow-hidden">
-      <div className="handoff-card-preview project-card-preview relative aspect-[16/9] overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a small static image written by scripts/playground/build.mjs. */}
-        <img alt="" className="absolute inset-0 size-full object-cover object-left" decoding="async" loading="lazy" src="/playground-preview.png" />
-        <span className="handoff-card-status absolute left-2.5 top-2.5" data-tone="sample"><span aria-hidden="true" className="handoff-card-status-dot" />Sample</span>
-      </div>
-      <div className="flex flex-1 items-center gap-3 px-4 pb-3.5 pt-3">
-        <ProjectIcon name="Playground" size={32} src={null} />
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate text-[15px] font-semibold leading-5 tracking-[-0.01em] text-foreground">
-            <Link className="handoff-card-link focus-visible:outline-none" href="/playground">Playground</Link>
-          </h3>
-          <p className="mt-0.5 truncate text-[12px] text-foreground-subtle">Try Review changes, Compare and Inspect on a sample app</p>
-        </div>
-      </div>
-    </article>
   );
 }
 

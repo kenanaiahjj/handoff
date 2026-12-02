@@ -1,10 +1,11 @@
-import { projectIconUrl, projectIconVersions } from "@/src/server/services/project-icons";
 import { getDatabase } from "@/src/server/db";
-import { projectSlugs } from "@/src/server/services/route-slugs";
+import { workspaceRouteSlugs } from "@/src/server/services/route-slugs";
+import { listNavHandoffs } from "@/src/server/services/dashboard";
+import { folderSwatch, folderThemeFor } from "./folder-theme";
 import { workspaceLogoUrl } from "@/src/server/services/workspace-settings";
 import type { WorkspaceNavSection } from "./WorkspaceShell";
 
-type WorkspaceNavigationProject = { id: string; name: string };
+type WorkspaceNavigationProject = { id: string; name: string; handoffCount?: number };
 type WorkspacePage = "overview" | "projects" | "project" | "integrations" | "team" | "profile" | "activity" | "settings" | "handbook";
 
 export async function createWorkspaceNavigation({
@@ -13,6 +14,7 @@ export async function createWorkspaceNavigation({
   projects,
   page,
   activeProjectId,
+  activeHandoffId,
   canManage = false,
   isOwner = false,
 }: {
@@ -22,23 +24,27 @@ export async function createWorkspaceNavigation({
   projects: WorkspaceNavigationProject[];
   page: WorkspacePage;
   activeProjectId?: string;
+  /** The open handoff, highlighted in its project's folder. */
+  activeHandoffId?: string;
   /** Owners and designers also get the Team page. */
   canManage?: boolean;
   /** Owners also get workspace Settings. */
   isOwner?: boolean;
 }): Promise<WorkspaceNavSection[]> {
-  const [iconVersions, logo, slugs] = await Promise.all([
-    projects.length ? projectIconVersions(workspaceId) : Promise.resolve({} as Record<string, string>),
+  const [logo, routes, handoffs] = await Promise.all([
     (getDatabase().prepare("SELECT substr(sha256, 1, 12) AS version FROM workspace_logo WHERE workspace_id = ?").get(workspaceId) as Promise<{ version: string } | undefined>).catch(() => undefined),
-    projects.length ? projectSlugs(workspaceId) : Promise.resolve(new Map<string, string>()),
+    projects.length ? workspaceRouteSlugs(workspaceId) : null,
+    // Reviewers see only some handoffs, so their folders don't open; designers and owners see them all.
+    projects.length && canManage ? listNavHandoffs(workspaceId).catch(() => []) : Promise.resolve([]),
   ]);
   return [
     {
       label: companyName ?? "Main",
-      hideLabel: !companyName,
+      // The workspace card at the top of the sidebar shows the name and logo.
+      hideLabel: true,
       imageUrl: workspaceLogoUrl(workspaceId, logo?.version),
       items: [
-        { label: "Projects", href: `/workspace`, icon: "home", active: page === "overview" || page === "projects" },
+        { label: "Home", href: `/workspace`, icon: "home", active: page === "overview" || page === "projects" },
         { label: "Activity", href: `/activity`, icon: "activity" as const, active: page === "activity" },
         ...(canManage ? [{ label: "Team", href: `/team`, icon: "users" as const, active: page === "team" }] : []),
         { label: "Integrations", href: `/integrations`, icon: "plug" as const, active: page === "integrations" },
@@ -46,16 +52,29 @@ export async function createWorkspaceNavigation({
         ...(isOwner ? [{ label: "Settings", href: `/settings`, icon: "settings" as const, active: page === "settings" }] : []),
       ],
     },
-    ...(projects.length
+    ...(projects.length && routes
       ? [{
           label: "Projects",
-          items: projects.map((project) => ({
-            label: project.name,
-            href: `/projects/${slugs.get(project.id) ?? project.id}`,
-            icon: "folder" as const,
-            imageUrl: projectIconUrl(workspaceId, project.id, iconVersions[project.id]),
-            active: project.id === activeProjectId,
-          })),
+          items: [],
+          tree: projects.map((project) => {
+            const children = handoffs.filter((handoff) => handoff.projectId === project.id);
+            return {
+              id: project.id,
+              label: project.name,
+              href: routes.project(project.id),
+              color: folderSwatch[folderThemeFor(project.id)],
+              count: canManage ? children.length : project.handoffCount ?? 0,
+              active: project.id === activeProjectId,
+              children: children.map((handoff) => ({
+                id: handoff.id,
+                label: handoff.name,
+                href: routes.handoff(project.id, handoff.id),
+                count: handoff.versionCount,
+                active: handoff.id === activeHandoffId,
+              })),
+            };
+          }),
+          showChildren: canManage,
         }]
       : []),
   ];
