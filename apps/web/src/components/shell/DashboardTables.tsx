@@ -6,7 +6,15 @@ import { workspaceRoleLabel } from "@/src/lib/team-roles";
 import type { DashboardHandoff, Handoffer } from "@/src/server/services/dashboard";
 import { folderSwatch, folderThemeFor } from "./folder-theme";
 
-function HandoffGlyph({ color }: { color: string }) {
+function HandoffGlyph({ color, logo }: { color: string; logo: string | null }) {
+  if (logo) {
+    return (
+      <span aria-hidden="true" className="dash-row-icon" data-logo="">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a small authenticated icon served by our own API */}
+        <img alt="" src={logo} />
+      </span>
+    );
+  }
   return (
     <span aria-hidden="true" className="dash-row-icon" style={{ ["--folder" as string]: color }}>
       <svg fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" viewBox="0 0 20 20"><rect height="13" rx="2" width="11" x="4.5" y="3.5" /><path d="M7.5 7.5h5M7.5 10.5h5M7.5 13.5h3" /></svg>
@@ -38,7 +46,7 @@ export function RecentHandoffsTable({ handoffs, hrefFor, projectHref, updatedIds
           {handoffs.map((handoff) => (
             <div className="dash-table-row" key={handoff.handoffId} role="row">
               <span className="flex min-w-0 items-center gap-3" role="cell">
-                <HandoffGlyph color={folderSwatch[folderThemeFor(handoff.projectId, handoff.projectColor)]} />
+                <HandoffGlyph color={folderSwatch[folderThemeFor(handoff.projectId, handoff.projectColor, false, handoff.projectLogoColor)]} logo={handoff.projectLogoUrl} />
                 <span className="min-w-0">
                   <span className="flex min-w-0 items-center gap-2">
                     <Link className="dash-row-link truncate" href={hrefFor(handoff)}>{handoff.handoffName}</Link>
@@ -48,7 +56,7 @@ export function RecentHandoffsTable({ handoffs, hrefFor, projectHref, updatedIds
                 </span>
               </span>
               <span className="min-w-0 max-md:hidden" role="cell">
-                <Link className="dash-project-pill" href={projectHref(handoff.projectId)} style={{ ["--folder" as string]: folderSwatch[folderThemeFor(handoff.projectId, handoff.projectColor)] }}>
+                <Link className="dash-project-pill" href={projectHref(handoff.projectId)} style={{ ["--folder" as string]: folderSwatch[folderThemeFor(handoff.projectId, handoff.projectColor, false, handoff.projectLogoColor)] }}>
                   <i aria-hidden="true" /><span className="truncate">{handoff.projectName}</span>
                 </Link>
               </span>

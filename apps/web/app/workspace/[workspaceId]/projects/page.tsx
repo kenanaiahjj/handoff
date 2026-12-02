@@ -5,7 +5,7 @@ import { getDatabase } from "@/src/server/db";
 import { listProjects } from "@/src/server/repositories/projects";
 import { WorkspaceShell } from "@/src/components/shell/WorkspaceShell";
 import { createWorkspaceNavigation } from "@/src/components/shell/workspace-navigation";
-import { projectIconVersions } from "@/src/server/services/project-icons";
+import { projectIconVersions, projectLogoThemes } from "@/src/server/services/project-icons";
 import { projectSlugs } from "@/src/server/services/route-slugs";
 import { listProjectPreviewKeys } from "@/src/server/repositories/handoffs";
 import { ProjectsPane, type ProjectCard } from "../projects-pane";
@@ -59,7 +59,7 @@ export default async function ProjectsPage({ params }: ProjectsPageProps) {
           </div>
         </header>
         <div className="mt-6 max-w-4xl">
-          <ProjectsPane workspaceId={workspace.id} projects={projects} canManage={canManage} newCounts={newCounts} iconVersions={(await projectIconVersions(workspace.id))} previews={(await listProjectPreviewKeys(workspace.id))} slugs={(await projectSlugs(workspace.id))} />
+          <ProjectsPane workspaceId={workspace.id} projects={projects} canManage={canManage} newCounts={newCounts} iconVersions={(await projectIconVersions(workspace.id))} logoThemes={(await projectLogoThemes(workspace.id))} previews={(await listProjectPreviewKeys(workspace.id))} slugs={(await projectSlugs(workspace.id))} />
         </div>
       </main>
     </WorkspaceShell>

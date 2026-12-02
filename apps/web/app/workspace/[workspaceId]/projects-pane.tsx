@@ -20,7 +20,7 @@ export type ProjectCard = {
   folderColor?: string | null;
 };
 
-export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true, newCounts = {}, iconVersions = {}, pinnedIds = [], previews = new Map(), slugs = new Map(), pageTitle = false, actions = null, notice = null, lead = null, after = null, contributors = new Map() }: {
+export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true, newCounts = {}, iconVersions = {}, logoThemes = {}, pinnedIds = [], previews = new Map(), slugs = new Map(), pageTitle = false, actions = null, notice = null, lead = null, after = null, contributors = new Map() }: {
   workspaceId: string;
   projects: ProjectCard[];
   canManage?: boolean;
@@ -28,6 +28,8 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
   newCounts?: Record<string, number>;
   /** Projects with an uploaded icon: id → content fingerprint. */
   iconVersions?: Record<string, string>;
+  /** The folder colour read from each project's logo. */
+  logoThemes?: Record<string, string>;
   /** Project ids this person pinned, oldest first; pinned projects sort to the top. */
   pinnedIds?: string[];
   /** Up to three screen images per project, newest handoff first. */
@@ -91,14 +93,14 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
               <ProjectFolder
                 actions={<>
                   <ProjectPinButton pinned={pinned.has(project.id)} projectId={project.id} projectName={project.name} />
-                  {canManage ? <ProjectActions afterDeleteHref={`/workspace`} folderColor={folderThemeFor(project.id, project.folderColor, project.handoffCount === 0)} handoffCount={project.handoffCount} projectId={project.id} projectName={project.name} workspaceId={workspaceId} /> : null}
+                  {canManage ? <ProjectActions afterDeleteHref={`/workspace`} folderColor={folderThemeFor(project.id, project.folderColor, project.handoffCount === 0, logoThemes[project.id])} handoffCount={project.handoffCount} projectId={project.id} projectName={project.name} workspaceId={workspaceId} /> : null}
                 </>}
                 badge={newCounts[project.id] ? <NewVersionBadge label={newCounts[project.id] === 1 ? "1 new version" : `${newCounts[project.id]} new versions`} /> : null}
                 contributors={contributors.get(project.id) ?? []}
                 href={`/projects/${slugs.get(project.id) ?? project.id}`}
                 meta={`${project.handoffCount} ${project.handoffCount === 1 ? "handoff" : "handoffs"} · ${project.versionCount} ${project.versionCount === 1 ? "version" : "versions"}`}
                 name={project.name}
-                theme={folderThemeFor(project.id, project.folderColor, project.handoffCount === 0)}
+                theme={folderThemeFor(project.id, project.folderColor, project.handoffCount === 0, logoThemes[project.id])}
                 logo={iconVersions[project.id] ? `/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(project.id)}/icon?v=${iconVersions[project.id]}` : null}
                 updatedAt={project.updatedAt ?? null}
               />

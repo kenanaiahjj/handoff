@@ -1,7 +1,7 @@
 import { getDatabase } from "@/src/server/db";
 import { workspaceRouteSlugs } from "@/src/server/services/route-slugs";
 import { listNavHandoffs } from "@/src/server/services/dashboard";
-import { projectIconUrl, projectIconVersions } from "@/src/server/services/project-icons";
+import { projectIconUrl, projectIconVersions, projectLogoThemes } from "@/src/server/services/project-icons";
 import { folderSwatch, folderThemeFor } from "./folder-theme";
 import { workspaceLogoUrl } from "@/src/server/services/workspace-settings";
 import type { WorkspaceNavSection } from "./WorkspaceShell";
@@ -32,12 +32,13 @@ export async function createWorkspaceNavigation({
   /** Owners also get workspace Settings. */
   isOwner?: boolean;
 }): Promise<WorkspaceNavSection[]> {
-  const [logo, routes, handoffs, iconVersions] = await Promise.all([
+  const [logo, routes, handoffs, iconVersions, logoThemes] = await Promise.all([
     (getDatabase().prepare("SELECT substr(sha256, 1, 12) AS version FROM workspace_logo WHERE workspace_id = ?").get(workspaceId) as Promise<{ version: string } | undefined>).catch(() => undefined),
     projects.length ? workspaceRouteSlugs(workspaceId) : null,
     // Reviewers see only some handoffs, so their folders don't open; designers and owners see them all.
     projects.length && canManage ? listNavHandoffs(workspaceId).catch(() => []) : Promise.resolve([]),
     projects.length ? projectIconVersions(workspaceId).catch(() => ({} as Record<string, string>)) : Promise.resolve({} as Record<string, string>),
+    projects.length ? projectLogoThemes(workspaceId).catch(() => ({} as Record<string, string>)) : Promise.resolve({} as Record<string, string>),
   ]);
   return [
     {
@@ -64,7 +65,7 @@ export async function createWorkspaceNavigation({
               id: project.id,
               label: project.name,
               href: routes.project(project.id),
-              color: folderSwatch[folderThemeFor(project.id, project.folderColor, project.handoffCount === 0)],
+              color: folderSwatch[folderThemeFor(project.id, project.folderColor, project.handoffCount === 0, logoThemes[project.id])],
               logo: projectIconUrl(workspaceId, project.id, iconVersions[project.id]),
               count: canManage ? children.length : project.handoffCount ?? 0,
               active: project.id === activeProjectId,

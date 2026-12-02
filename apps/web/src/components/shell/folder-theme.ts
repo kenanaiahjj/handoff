@@ -45,9 +45,13 @@ export function isFolderTheme(value: unknown): value is FolderTheme {
   return typeof value === "string" && (folderThemes as readonly string[]).includes(value);
 }
 
-/** The project's chosen colour, or its default one. Empty projects default to grey. */
-export function folderThemeFor(id: string, chosen?: string | null, empty = false): FolderTheme {
+/**
+ * The project's folder colour: the one someone picked, else its logo's colour, else grey for an empty
+ * project, else one picked from its id.
+ */
+export function folderThemeFor(id: string, chosen?: string | null, empty = false, fromLogo?: string | null): FolderTheme {
   if (isFolderTheme(chosen)) return chosen;
+  if (isFolderTheme(fromLogo)) return fromLogo;
   if (empty) return "graphite";
   return defaultThemes[hashOf(id) % defaultThemes.length];
 }

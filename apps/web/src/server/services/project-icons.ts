@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { getDatabase } from "../db";
+import { themeForLogo } from "./logo-color";
 
 export const projectIconTypes = ["image/png", "image/jpeg", "image/webp"] as const;
 export type ProjectIconType = (typeof projectIconTypes)[number];
@@ -22,14 +23,16 @@ export async function setProjectIcon(input: { projectId: string; bytes: Uint8Arr
   const contentType = sniffImageType(input.bytes);
   if (!contentType) throw new ProjectIconError("Use a PNG, JPEG or WebP image.");
   const sha256 = createHash("sha256").update(input.bytes).digest("hex");
+  const folderColor = (await themeForLogo(input.bytes).catch(() => null)) ?? "";
   (await getDatabase()
     .prepare(
-      `INSERT INTO project_icon (project_id, content_type, bytes, sha256, updated_by_user_id, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO project_icon (project_id, content_type, bytes, sha256, updated_by_user_id, updated_at, folder_color)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (project_id) DO UPDATE SET content_type = excluded.content_type, bytes = excluded.bytes,
-         sha256 = excluded.sha256, updated_by_user_id = excluded.updated_by_user_id, updated_at = excluded.updated_at`,
+         sha256 = excluded.sha256, updated_by_user_id = excluded.updated_by_user_id, updated_at = excluded.updated_at,
+         folder_color = excluded.folder_color`,
     )
-    .run(input.projectId, contentType, Buffer.from(input.bytes), sha256, input.userId, new Date().toISOString()));
+    .run(input.projectId, contentType, Buffer.from(input.bytes), sha256, input.userId, new Date().toISOString(), folderColor));
   return { iconVersion: sha256.slice(0, 12) };
 }
 
@@ -54,6 +57,32 @@ export async function projectIconVersions(workspaceId: string) {
     )
     .all(workspaceId)) as Array<{ projectId: string; iconVersion: string }>;
   return Object.fromEntries(rows.map((row) => [row.projectId, row.iconVersion])) as Record<string, string>;
+}
+
+/**
+ * The folder colour read from each project's logo. Logos uploaded before colours were read are read
+ * here once and saved, so nobody has to upload them again.
+ */
+export async function projectLogoThemes(workspaceId: string) {
+  const database = getDatabase();
+  const rows = (await database
+    .prepare(
+      `SELECT project_icon.project_id AS projectId, project_icon.folder_color AS folderColor
+       FROM project_icon JOIN project ON project.id = project_icon.project_id
+       WHERE project.workspace_id = ?`,
+    )
+    .all(workspaceId)) as Array<{ projectId: string; folderColor: string | null }>;
+  const themes: Record<string, string> = {};
+  for (const row of rows) {
+    let color = row.folderColor;
+    if (color === null) {
+      const icon = await getProjectIcon(row.projectId);
+      color = icon ? (await themeForLogo(icon.bytes).catch(() => null)) ?? "" : "";
+      await database.prepare("UPDATE project_icon SET folder_color = ? WHERE project_id = ?").run(color, row.projectId);
+    }
+    if (color) themes[row.projectId] = color;
+  }
+  return themes;
 }
 
 export function projectIconUrl(workspaceId: string, projectId: string, iconVersion: string | null | undefined) {

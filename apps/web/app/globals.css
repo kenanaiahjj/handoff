@@ -3066,6 +3066,8 @@ button.sidebar-tree-toggle:hover { color: #fff; }
 }
 .folder-mark[data-logo] { background: #fff; }
 .folder-mark img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.dash-row-icon[data-logo] { overflow: hidden; background: #fff; }
+.dash-row-icon[data-logo] img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .sidebar-tree-logo { width: 18px; height: 18px; flex-shrink: 0; border-radius: 5px; object-fit: cover; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12); }
 .folder-name { margin-top: 18px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 500; letter-spacing: -0.01em; color: var(--foreground, #fff); }
 .folder-link::after { content: ""; position: absolute; inset: 0; border-radius: 26px; }

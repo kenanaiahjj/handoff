@@ -6,7 +6,7 @@ import { listProjects } from "@/src/server/repositories/projects";
 import { CreateInviteForm } from "../workspace-actions";
 import { MembersPanel } from "../members-panel";
 import { hasPendingDesignerRequest, listMembers } from "@/src/server/services/members";
-import { projectIconVersions } from "@/src/server/services/project-icons";
+import { projectIconVersions, projectLogoThemes } from "@/src/server/services/project-icons";
 import { ProjectsPane, type ProjectCard } from "./projects-pane";
 import { canSeeWholeWorkspace, countUpdatesByProject, filterProjectsForViewer, listViewerHome, listViewerUpdates, visibleHandoffIds } from "@/src/server/services/review-visibility";
 import { ViewerHome } from "@/src/components/shell/ViewerHome";
@@ -118,7 +118,7 @@ export default async function WorkspacePage({ params }: WorkspacePageProps) {
     >
       <main className="workspace-dashboard dash-main mx-auto px-5 py-7 text-foreground sm:px-8 sm:py-9">
         <NeedsYou className="mb-6 empty:hidden" initial={(await listOpenMentions(session.user.id, workspace.id, viewer))} />
-        <ProjectsPane workspaceId={workspace.id} projects={projects} canManage={canManage} newCounts={countUpdatesByProject(updates)} iconVersions={(await projectIconVersions(workspace.id))} pinnedIds={(await listPinKeys(session.user.id)).filter((key) => key.startsWith("project:")).map((key) => key.slice("project:".length))} previews={previews} slugs={routes.projectSlugs}
+        <ProjectsPane workspaceId={workspace.id} projects={projects} canManage={canManage} newCounts={countUpdatesByProject(updates)} iconVersions={(await projectIconVersions(workspace.id))} logoThemes={(await projectLogoThemes(workspace.id))} pinnedIds={(await listPinKeys(session.user.id)).filter((key) => key.startsWith("project:")).map((key) => key.slice("project:".length))} previews={previews} slugs={routes.projectSlugs}
             pageTitle
             contributors={contributors}
             after={<>

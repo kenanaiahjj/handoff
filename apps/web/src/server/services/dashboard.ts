@@ -1,4 +1,5 @@
 import { getDatabase } from "@/src/server/db";
+import { projectIconUrl } from "./project-icons";
 
 export type DashboardHandoff = {
   handoffId: string;
@@ -6,6 +7,10 @@ export type DashboardHandoff = {
   projectId: string;
   projectName: string;
   projectColor: string | null;
+  /** The colour read from the project's logo, if it has one. */
+  projectLogoColor: string | null;
+  /** The project's logo, if it has one. */
+  projectLogoUrl: string | null;
   versionLabel: string;
   versionCount: number;
   updatedAt: string;
@@ -15,9 +20,10 @@ export type DashboardHandoff = {
 
 /** The workspace's most recently updated handoffs, with who published the newest version. Archived ones are left out. */
 export async function listDashboardHandoffs(workspaceId: string, limit = 8): Promise<DashboardHandoff[]> {
-  return (await getDatabase()
+  return ((await getDatabase()
     .prepare(
-      `SELECT handoff.id AS handoffId, handoff.name AS handoffName, project.id AS projectId, project.name AS projectName, project.folder_color AS projectColor,
+      `SELECT handoff.id AS handoffId, handoff.name AS handoffName, project.id AS projectId, project.name AS projectName, project.folder_color AS projectColor, project_icon.folder_color AS projectLogoColor,
+              substr(project_icon.sha256, 1, 12) AS projectIconVersion,
               latest.version_label AS versionLabel, counts.versionCount, latest.created_at AS updatedAt,
               "user".name AS addedByName, "user".image AS addedByImage
        FROM handoff
@@ -31,11 +37,13 @@ export async function listDashboardHandoffs(workspaceId: string, limit = 8): Pro
          SELECT COUNT(*)::int AS versionCount FROM handoff_version WHERE handoff_version.handoff_id = handoff.id
        ) AS counts ON true
        LEFT JOIN "user" ON "user".id = latest.created_by_user_id
+       LEFT JOIN project_icon ON project_icon.project_id = project.id
        WHERE handoff.workspace_id = ? AND handoff.archived_at IS NULL
        ORDER BY latest.created_at DESC
        LIMIT ?`,
     )
-    .all(workspaceId, limit)) as DashboardHandoff[];
+    .all(workspaceId, limit)) as Array<Omit<DashboardHandoff, "projectLogoUrl"> & { projectIconVersion: string | null }>)
+    .map(({ projectIconVersion, ...row }) => ({ ...row, projectLogoUrl: projectIconUrl(workspaceId, row.projectId, projectIconVersion) }));
 }
 
 export type Handoffer = {
