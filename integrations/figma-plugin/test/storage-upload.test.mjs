@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   buildFinalizeManifest,
   createUploadSessionState,
+  findStoredAssets,
   gzipSnapshotBytes,
   requestCaptureUploadIntent,
   uploadCaptureAssets,
@@ -410,4 +411,38 @@ test("explains a Storage size rejection instead of showing a bare 413", async ()
     () => uploadCaptureAssets({ intent, snapshotAsset, assets: [], expectedStorageOrigin: storageUrl, session: createUploadSessionState(), xhrFactory: tooBig.xhrFactory, retryDelaysMs: [0] }),
     /snapshot\.json\.gz .*per-file upload limit/,
   );
+});
+
+const storedPath = "a".repeat(48);
+const otherPath = "b".repeat(48);
+const descriptor = (assetKey) => ({ assetKey, fileName: `${assetKey}.png`, contentType: "image/png", sizeBytes: 10, sha256: "c".repeat(64) });
+
+test("findStoredAssets keeps only stored copies of files this capture declared", async () => {
+  let sent;
+  const reused = await findStoredAssets({
+    handoffOrigin: "https://handoff.example.com",
+    token: "asbir_capture_token",
+    assets: [descriptor("home"), descriptor("profile")],
+    fetcher: async (url, init) => {
+      sent = { url: String(url), body: JSON.parse(init.body) };
+      return Response.json({ versionId: "v1", objectKeys: { home: storedPath, unknown: otherPath, profile: "not-a-path" } });
+    },
+  });
+  assert.equal(sent.url, "https://handoff.example.com/api/capture-sessions/reusable");
+  assert.deepEqual(sent.body.assets.map((asset) => asset.assetKey), ["home", "profile"]);
+  assert.deepEqual(reused, { versionId: "v1", objectKeys: { home: storedPath } });
+});
+
+test("findStoredAssets never blocks a capture: errors mean upload everything", async () => {
+  const args = { handoffOrigin: "https://handoff.example.com", token: "t", assets: [descriptor("home")] };
+  assert.equal(await findStoredAssets({ ...args, fetcher: async () => new Response("nope", { status: 404 }) }), null);
+  assert.equal(await findStoredAssets({ ...args, fetcher: async () => { throw new TypeError("Failed to fetch"); } }), null);
+  assert.equal(await findStoredAssets({ ...args, fetcher: async () => Response.json({ versionId: null, objectKeys: {} }) }), null);
+});
+
+test("the finalize manifest carries reused files and refuses one that is also uploaded", () => {
+  const base = { snapshotPath: otherPath, assets: { overview: otherPath.replace("b", "d") }, baselineVersionId: null, frameMatches: [] };
+  assert.deepEqual(buildFinalizeManifest({ ...base, reusedAssets: { versionId: "v1", objectKeys: { home: storedPath } } }).reusedAssets, { versionId: "v1", objectKeys: { home: storedPath } });
+  assert.equal("reusedAssets" in buildFinalizeManifest({ ...base, reusedAssets: { versionId: "v1", objectKeys: {} } }), false);
+  assert.throws(() => buildFinalizeManifest({ ...base, reusedAssets: { versionId: "v1", objectKeys: { overview: storedPath } } }), /both uploaded and reused/);
 });

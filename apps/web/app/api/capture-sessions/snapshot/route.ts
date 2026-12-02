@@ -14,7 +14,7 @@ import { getDatabase, isUniqueConstraintViolation } from "@/src/server/db";
 import { createUnmatchedFramePairValidator, diffSnapshots } from "@/src/server/services/diff";
 import { SnapshotImportError, verifyRenderAssetBytes } from "@/src/server/services/import-snapshot";
 import { mergeFigmaCaptureSnapshots } from "@/src/server/services/merge-figma-capture";
-import { findReusableAsset } from "@/src/server/services/reusable-assets";
+import { findReusableAsset, latestHandoffVersionId } from "@/src/server/services/reusable-assets";
 import { primeCanvasCopy } from "@/src/server/services/version-canvas";
 import { storeScreenCopiesLater } from "@/src/server/services/frame-store";
 import { mapWithConcurrency } from "@/src/server/map-with-concurrency";
@@ -41,6 +41,11 @@ const finalizeSchema = z.object({
   frameMatches: frameMatchesSchema.optional(),
   /** For a page capture: "replace" makes the captured page the whole new version instead of merging it. */
   pageMode: z.enum(["add", "replace"]).optional(),
+  /** Files the handoff's latest version already stores (see /reusable): not uploaded again. */
+  reusedAssets: z.object({
+    versionId: z.string().trim().min(1).max(100),
+    objectKeys: z.record(z.string().trim().min(1).max(200), objectKeySchema).refine((value) => Object.keys(value).length <= 20_000),
+  }).strict().optional(),
 }).strict();
 
 type CaptureUploadRow = {
@@ -238,15 +243,44 @@ export async function POST(request: Request) {
     return jsonResponse({ error: "Snapshot content hash does not match its content." }, { status: 400 });
   }
   logStage("snapshot_hash_verified");
+  const reusedKeys = manifest.reusedAssets?.objectKeys ?? {};
+  const reusedVersionId = manifest.reusedAssets && Object.keys(reusedKeys).length ? manifest.reusedAssets.versionId : null;
   const snapshotAssetKeys = new Set(snapshot.assets.map((asset) => asset.key));
   if (snapshotAssetKeys.size !== snapshot.assets.length ||
-      snapshotAssetKeys.size !== Object.keys(assetPaths).length ||
-      [...snapshotAssetKeys].some((key) => !Object.hasOwn(assetPaths, key))) {
+      snapshotAssetKeys.size !== Object.keys(assetPaths).length + Object.keys(reusedKeys).length ||
+      [...snapshotAssetKeys].some((key) => Object.hasOwn(assetPaths, key) === Object.hasOwn(reusedKeys, key))) {
     return jsonResponse({ error: "The uploaded asset set does not match the snapshot." }, { status: 400 });
+  }
+
+  // Unchanged files point at the copies the latest version stores. They must really be that
+  // version's files, byte for byte, and the handoff must not have moved on since they were checked.
+  const reusedStored = new Map<string, { fileName: string; contentType: string; sizeBytes: number; sha256: string; width: number | null; height: number | null }>();
+  if (reusedVersionId) {
+    if (reusedVersionId !== await latestHandoffVersionId(database, session.workspaceId, session.handoffId)) {
+      return jsonResponse({ error: "The handoff changed while you uploaded. Upload again to send what changed since.", code: "reused_assets_stale" }, { status: 409 });
+    }
+    const rows = (await database
+      .prepare(
+        `SELECT object_key AS "objectKey", file_name AS "fileName", content_type AS "contentType", size_bytes AS "sizeBytes", sha256, width, height
+         FROM handoff_asset WHERE workspace_id = ? AND handoff_version_id = ? AND object_key = ANY(?)`,
+      )
+      .all(session.workspaceId, reusedVersionId, [...new Set(Object.values(reusedKeys))])) as Array<{
+        objectKey: string; fileName: string; contentType: string; sizeBytes: number | string; sha256: string; width: number | null; height: number | null;
+      }>;
+    for (const row of rows) reusedStored.set(row.objectKey, { ...row, sizeBytes: Number(row.sizeBytes) });
   }
 
   let totalAssetBytes = 0;
   for (const asset of snapshot.assets) {
+    if (Object.hasOwn(reusedKeys, asset.key)) {
+      const stored = reusedStored.get(reusedKeys[asset.key]);
+      if (!stored || stored.fileName !== asset.fileName || stored.contentType !== asset.contentType ||
+          stored.sizeBytes !== asset.sizeBytes || stored.sha256 !== asset.sha256 ||
+          (stored.width ?? null) !== (asset.width ?? null) || (stored.height ?? null) !== (asset.height ?? null)) {
+        return jsonResponse({ error: `"${asset.fileName}" doesn't match the stored copy. Upload again.`, code: "reused_assets_stale" }, { status: 409 });
+      }
+      continue;
+    }
     const upload = assetUploads.get(asset.key)!;
     if (upload.fileName !== asset.fileName || upload.contentType !== asset.contentType ||
         upload.sizeBytes !== asset.sizeBytes || upload.sha256 !== asset.sha256 ||
@@ -262,6 +296,7 @@ export async function POST(request: Request) {
     // Read several objects at once to avoid hundreds of serial Storage round trips. Return only
     // metadata so the asset buffers can be released before the merged snapshot is compressed.
     assets = await mapWithConcurrency(snapshot.assets, ASSET_VERIFY_CONCURRENCY, async (asset) => {
+      if (Object.hasOwn(reusedKeys, asset.key)) return { ...asset, reuseObjectKey: reusedKeys[asset.key] } satisfies VersionAssetInput;
       const upload = assetUploads.get(asset.key)!;
       const stored = await objectStore.get(upload.objectKey);
       if (!stored) throw new AssetCheckFailure(retryUploadResponse(`Render asset "${asset.fileName}" is missing. Upload it again.`));
@@ -300,6 +335,9 @@ export async function POST(request: Request) {
         )
         .get(session.workspaceId, session.handoffId)) as { id: string } | undefined
     : undefined;
+  if (reusedVersionId && baselineVersionId && reusedVersionId !== baselineVersionId) {
+    return jsonResponse({ error: "The handoff changed while you uploaded. Upload again to send what changed since.", code: "reused_assets_stale" }, { status: 409 });
+  }
   if (baselineVersionId && (!session.handoffId || latest?.id !== baselineVersionId)) {
     return jsonResponse({ error: "The handoff changed while you reviewed this capture. Capture again to compare with the latest version." }, { status: 409 });
   }
@@ -353,7 +391,7 @@ export async function POST(request: Request) {
   try {
     let versionSnapshot: SnapshotEnvelope = snapshot;
     let versionAssets: VersionAssetInput[] = assets;
-    let reuseAssetsFromVersionId: string | undefined;
+    let reuseAssetsFromVersionId: string | undefined = reusedVersionId ?? undefined;
 
     if (isPartialCapture && baseline && baselineVersionId) {
       if (baseline.snapshot.source !== "figma") {
@@ -382,6 +420,8 @@ export async function POST(request: Request) {
         }
         const sourceKey = incomingKeyByMergedKey.get(asset.key);
         const uploaded = sourceKey ? uploadedByKey.get(sourceKey) : undefined;
+        // Unchanged since the latest version: the plugin didn't upload it again.
+        if (uploaded?.reuseObjectKey) return { ...asset, reuseObjectKey: uploaded.reuseObjectKey };
         if (!uploaded?.uploadedObjectKey) throw new Error(`The captured asset "${asset.fileName}" could not be matched to its upload.`);
         const duplicate = findReusableAsset(asset, baseline.assets);
         // The merged snapshot renames incoming assets ("overview" → "merge-…-overview"); keep the
@@ -407,7 +447,7 @@ export async function POST(request: Request) {
       versionLabel: session.versionLabel,
       releaseNote: session.releaseNote,
       createdBy: session.createdBy,
-      expectedLatestVersionId: baselineVersionId ?? undefined,
+      expectedLatestVersionId: baselineVersionId ?? reusedVersionId ?? undefined,
       snapshot: versionSnapshot,
       assets: versionAssets,
       reuseAssetsFromVersionId,

@@ -224,7 +224,13 @@
         *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
         .result-card:not([hidden])::after { display: none; }
       }
-    </style>
+      .selection-info { margin: 8px 0 0; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--foreground-muted); }
+      .selection-info::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); flex: none; }
+      .selection-info.is-empty { color: var(--foreground-subtle); }
+      .selection-info.is-empty::before { background: var(--foreground-subtle); opacity: .5; }
+      .selection-info:empty { display: none; }
+      .check-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 12px; cursor: pointer; }
+</style>
   </head>
   <body>
     <main>
@@ -318,12 +324,13 @@
         <div class="field">
           <label for="capture-scope" class="sr-only">Capture scope</label>
           <select id="capture-scope" aria-describedby="scope-help">
-            <option value="selected">Selected frames, components, or sections</option>
-            <option value="page-merge">All top-level frames on this page (merge)</option>
-            <option value="page">All top-level frames and components on this page (replace)</option>
-            <option value="file">Entire Figma file (all pages)</option>
+            <option value="selected">Selection</option>
+            <option value="page-merge">This page · keep other screens</option>
+            <option value="page">This page · replace all screens</option>
+            <option value="file">Entire file (all pages)</option>
           </select>
-          <p id="scope-help" class="hint">Selected captures use their containing frames. A selected section captures every frame in it and replaces that section in Handoff, so screens removed from the section disappear. Merge captures keep uncaptured frames from the previous Handoff version.</p>
+          <p id="selection-info" class="selection-info" aria-live="polite"></p>
+          <p id="scope-help" class="hint">Captures the frames you select. A section replaces that section in Handoff.</p>
         </div>
         <div id="page-exclusions" class="field" hidden>
           <label for="excluded-sections">Skip these sections</label>
@@ -341,6 +348,10 @@
             </select>
             <p id="layer-asset-mode-help" class="hint">Frame renders and layers are always captured. This controls separate image and vector files.</p>
           </div>
+          <label class="check-row" for="preview-first">
+            <input id="preview-first" type="checkbox" />
+            <span>Review the capture before uploading</span>
+          </label>
         </details>
         <div class="preview" aria-label="Capture preview">
           <div class="preview-wrap">

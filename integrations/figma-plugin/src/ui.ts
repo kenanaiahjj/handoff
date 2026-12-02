@@ -57,6 +57,8 @@ import {
   SNAPSHOT_JSON_CONTENT_TYPE,
   renewCaptureSession,
   uploadCaptureAssets,
+  findStoredAssets,
+  type ReusedAssets,
   type CaptureUploadIntent,
   type RenderUploadAsset,
   type SnapshotUploadAsset,
@@ -75,6 +77,8 @@ const tokenInput = document.querySelector<HTMLInputElement>("#capture-token")!;
 const scopeInput = document.querySelector<HTMLSelectElement>("#capture-scope")!;
 const pageExclusions = document.querySelector<HTMLElement>("#page-exclusions")!;
 const scopeHelp = document.querySelector<HTMLElement>("#scope-help")!;
+const selectionInfo = document.querySelector<HTMLElement>("#selection-info")!;
+const previewFirstInput = document.querySelector<HTMLInputElement>("#preview-first")!;
 const excludedSectionsInput = document.querySelector<HTMLInputElement>("#excluded-sections")!;
 const layerAssetModeInput = document.querySelector<HTMLSelectElement>("#layer-asset-mode")!;
 const captureButton = document.querySelector<HTMLButtonElement>("#capture-button")!;
@@ -127,15 +131,53 @@ function updatePageExclusionsVisibility() {
   const isPageScope = scopeInput.value === "page" || scopeInput.value === "page-merge";
   pageExclusions.hidden = !isPageScope;
   scopeHelp.textContent = scopeInput.value === "page-merge"
-    ? "Merge the current page into the latest Handoff version. Uncaptured frames stay in the canvas."
+    ? "Adds and updates this page’s screens. Other screens in Handoff stay."
     : scopeInput.value === "page"
-      ? "Replace the current page’s frames in the latest Handoff version."
+      ? "The new version shows only this page’s screens."
       : scopeInput.value === "file"
-        ? "Capture every page in the Figma file. This can take longer."
-        : "Selected captures use their containing frames. Selecting a section captures every frame in it and replaces that section in Handoff: screens removed from the section disappear.";
+        ? "Every page in the file. Takes longer on big files."
+        : "Captures the frames you select. A section replaces that section in Handoff.";
+  renderSelectionInfo();
 }
 
-scopeInput.addEventListener("change", updatePageExclusionsVisibility);
+type SelectionMessage = { type: "selection"; frames: number; sections: number; layers: number; pageName: string; pageFrames: number; pageSections: number; pageCount: number };
+let selectionState: SelectionMessage | null = null;
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** One line under the scope saying what a capture will include right now. */
+function renderSelectionInfo() {
+  const state = selectionState;
+  if (!state) {
+    selectionInfo.textContent = "";
+    return;
+  }
+  let text: string;
+  let empty = false;
+  if (scopeInput.value === "selected") {
+    const parts = [
+      state.frames ? plural(state.frames, "frame") : "",
+      state.sections ? plural(state.sections, "section") : "",
+      state.layers ? `${plural(state.layers, "layer")} (captures their frame)` : "",
+    ].filter(Boolean);
+    empty = parts.length === 0;
+    text = empty ? "Nothing selected. Select frames or a section on the canvas." : `${parts.join(" · ")} selected`;
+  } else if (scopeInput.value === "file") {
+    text = `${plural(state.pageCount, "page")} in this file`;
+  } else {
+    const parts = [plural(state.pageFrames, "frame"), state.pageSections ? plural(state.pageSections, "section") : ""].filter(Boolean);
+    empty = state.pageFrames + state.pageSections === 0;
+    text = `${state.pageName} · ${parts.join(" · ")}`;
+  }
+  selectionInfo.textContent = text;
+  selectionInfo.classList.toggle("is-empty", empty);
+}
+
+scopeInput.addEventListener("change", () => {
+  updatePageExclusionsVisibility();
+  pluginMessage({ type: "scope-save", scope: scopeInput.value });
+  refreshPrimaryAction();
+});
 updatePageExclusionsVisibility();
 
 type FrameReplacementCandidate = {
@@ -168,7 +210,9 @@ type PendingUpload = {
   retainedBaselineBytesEstimate: number;
   token: string;
   origin: string;
-  uploadSessions: Map<string, { intent: CaptureUploadIntent; state: UploadSessionState; renew: boolean }>;
+  uploadSessions: Map<string, { intent: CaptureUploadIntent; state: UploadSessionState; renew: boolean; reused: ReusedAssets | null }>;
+  /** Set when Handoff turned down the stored copies (a newer version landed); upload everything. */
+  reuseDisabled?: boolean;
 };
 
 let currentCapture: CaptureReadyMessage | null = null;
@@ -220,23 +264,39 @@ function updateReplacementActions() {
   confirmReplacementsButton.textContent = matches.length === 1 ? "Confirm 1 match and upload" : `Confirm ${matches.length} matches and upload`;
 }
 
+/** Signed in with a complete destination, or holding a pasted token: a capture can go straight up. */
+function canUploadNow() {
+  return Boolean(tokenInput.value.trim()) || !signedInDestinationProblem();
+}
+
+/** One click captures and uploads, unless the person asked to review the capture first. */
+function capturesUploadDirectly() {
+  return canUploadNow() && !previewFirstInput.checked;
+}
+
 /**
  * One obvious next step: Capture is the main button until a capture is ready, then Upload takes
  * over and says what it will send. A missing token is explained before the click, not after.
+ * Ready to upload and not reviewing first, Capture also uploads, so the whole thing is one click.
  */
 function refreshPrimaryAction() {
   const ready = Boolean(currentCapture && overviewBytes);
-  const hasToken = Boolean(tokenInput.value.trim()) || !signedInDestinationProblem();
+  const hasToken = canUploadNow();
+  const direct = capturesUploadDirectly();
   uploadButton.disabled = busy || !ready || !hasToken;
   uploadButton.className = ready && hasToken ? "primary" : "secondary";
+  // Before a capture, a greyed-out Upload beside "Capture & upload" would only be a second, dead button.
+  uploadButton.style.display = !ready && direct ? "none" : "";
   captureButton.className = ready ? "secondary" : "primary";
-  captureButton.textContent = fullCapture ? "Capture again" : "Capture canvas";
+  captureButton.textContent = direct
+    ? (fullCapture ? "Capture again & upload" : "Capture & upload")
+    : (fullCapture ? "Capture again" : "Capture canvas");
   const count = currentCapture?.payload.frames.length ?? 0;
   const screens = `${count} screen${count === 1 ? "" : "s"}`;
   uploadButton.textContent = !ready ? "Upload to Handoff"
     : fullCapture?.captureAllTopLevel ? `Merge ${screens} into Handoff` : `Upload ${screens} to Handoff`;
   uploadHint.textContent = busy || uploadButton.hidden || !result.hidden ? ""
-    : !ready ? (fullCapture ? "Select at least one frame above." : "Capture the canvas first, then upload it here.")
+    : !ready ? (fullCapture ? "Select at least one frame above." : direct ? "Only screens that changed since the last version are uploaded." : "Capture the canvas first, then upload it here.")
       : !hasToken ? (account ? signedInDestinationProblem() ?? "" : "Sign in above, or paste a capture token, to upload.")
         : `${navigator.platform.includes("Mac") ? "⌘" : "Ctrl"}+Enter also uploads.`;
 }
@@ -428,7 +488,7 @@ function updateCaptureSummary(capture: CaptureReadyMessage, width: number, heigh
   setStatus(statusMessage, duplicateFrameNames.length || blankFrameNameCount || capture.warnings.length ? "warning" : "plain");
 }
 
-async function prepareSelectedCapture(capture: CaptureReadyMessage) {
+async function prepareSelectedCapture(capture: CaptureReadyMessage, thenUpload = false) {
   const generation = ++previewGeneration;
   currentCapture = null;
   overviewBytes = null;
@@ -453,6 +513,7 @@ async function prepareSelectedCapture(capture: CaptureReadyMessage) {
     updateLayerAssetReport(capture);
     updateCaptureSummary(capture, overview.width, overview.height);
     setBusy(false);
+    if (thenUpload && !uploadButton.disabled) startUpload();
   } catch (error) {
     if (generation !== previewGeneration) return;
     currentCapture = null;
@@ -1005,6 +1066,14 @@ async function finishUpload(frameMatches: FrameReplacementMatch[]) {
       let cachedUpload = pending.uploadSessions.get(key);
       const renewIntent = Boolean(cachedUpload?.renew || (!cachedUpload && pending.uploadSessions.size > 0));
       if (!cachedUpload || cachedUpload.renew) {
+        const descriptors = assets.map(({ assetKey, fileName, contentType, sizeBytes, sha256: assetHash }) => ({ assetKey, fileName, contentType, sizeBytes, sha256: assetHash }));
+        let reused: ReusedAssets | null = null;
+        if (!pending.reuseDisabled) {
+          setStatus("Checking which screens changed…");
+          reused = await findStoredAssets({ handoffOrigin: pending.origin, token: pending.token, assets: descriptors, signal: controller.signal });
+          // Frame replacements are checked against one version; stored copies must come from that one.
+          if (reused && pending.baselineVersionId && reused.versionId !== pending.baselineVersionId) reused = null;
+        }
         setStatus("Requesting one-time upload paths…");
         const intent = await requestCaptureUploadIntent({
           handoffOrigin: pending.origin,
@@ -1015,24 +1084,25 @@ async function finishUpload(frameMatches: FrameReplacementMatch[]) {
             sha256: snapshotAsset.sha256,
             ...(gzippedBytes ? { encoding: "gzip" as const } : {}),
           },
-          assets: assets.map(({ assetKey, fileName, contentType, sizeBytes, sha256: assetHash }) => ({
-            assetKey,
-            fileName,
-            contentType,
-            sizeBytes,
-            sha256: assetHash,
-          })),
+          assets: descriptors.filter((asset) => !reused?.objectKeys[asset.assetKey]),
           renew: renewIntent,
           signal: controller.signal,
         });
-        cachedUpload = { intent, state: createUploadSessionState(), renew: false };
+        cachedUpload = { intent, state: createUploadSessionState(), renew: false, reused };
         pending.uploadSessions.set(key, cachedUpload);
       }
-      setStatus("Uploading the captured snapshot and renders directly to private Storage…");
+      const reused = cachedUpload.reused;
+      const changedAssets = assets.filter((asset) => !reused?.objectKeys[asset.assetKey]);
+      const unchangedCount = assets.length - changedAssets.length;
+      setStatus(unchangedCount
+        ? changedAssets.length
+          ? `Uploading ${changedAssets.length} changed file${changedAssets.length === 1 ? "" : "s"} · ${unchangedCount} already in Handoff…`
+          : `Nothing new to upload · all ${unchangedCount} files are already in Handoff. Saving the version…`
+        : "Uploading the captured snapshot and renders directly to private Storage…");
       const staged = await uploadCaptureAssets({
         intent: cachedUpload.intent,
         snapshotAsset,
-        assets,
+        assets: changedAssets,
         expectedStorageOrigin: __ASBIR_STORAGE_ORIGIN__,
         session: cachedUpload.state,
         signal: controller.signal,
@@ -1051,6 +1121,7 @@ async function finishUpload(frameMatches: FrameReplacementMatch[]) {
           baselineVersionId: pending.baselineVersionId,
           frameMatches,
           ...(pending.pageMode ? { pageMode: pending.pageMode } : {}),
+          ...(reused ? { reusedAssets: reused } : {}),
         })),
         mode: "cors",
         credentials: "omit",
@@ -1076,6 +1147,11 @@ async function finishUpload(frameMatches: FrameReplacementMatch[]) {
         response = await finalize();
         body = await response.json().catch(() => ({})) as typeof body;
       }
+      if (response.status === 409 && body.code === "reused_assets_stale") {
+        // Someone saved a newer version meanwhile: upload every file this time instead.
+        pending.reuseDisabled = true;
+        body.retryUpload = true;
+      }
       if (!response.ok && body.retryUpload) {
         cachedUpload.renew = true;
         cachedUpload.state = createUploadSessionState();
@@ -1088,7 +1164,9 @@ async function finishUpload(frameMatches: FrameReplacementMatch[]) {
     let fallbackUsed = false;
     let { response, body } = await postSnapshot(uploadSnapshot, uploadOverviewBytes, vectorRenders, layerRenders);
     if (!response.ok && body.retryUpload) {
-      setStatus("Storage could not verify one or more staged files. Reissuing scoped paths and retrying this captured snapshot…");
+      setStatus(body.code === "reused_assets_stale"
+        ? "A newer version was saved meanwhile. Uploading every screen of this capture instead…"
+        : "Storage could not verify one or more staged files. Reissuing scoped paths and retrying this captured snapshot…");
       ({ response, body } = await postSnapshot(uploadSnapshot, uploadOverviewBytes, vectorRenders, layerRenders));
     }
     if (!response.ok && isRejectedSvgAssetResponse(response.status, body.error ?? "")) {
@@ -1119,6 +1197,7 @@ async function finishUpload(frameMatches: FrameReplacementMatch[]) {
     resultHandoffId.textContent = body.handoffId ?? "Not returned";
     resultVersionId.textContent = body.versionId ?? "Not returned";
     result.hidden = false;
+    pluginMessage({ type: "uploaded" });
     tokenInput.value = "";
     signedInSessionToken = null;
     if (account) void refreshTargetsAfterUpload(body.handoffId ?? null);
@@ -1339,7 +1418,13 @@ async function uploadCapture() {
   }
 }
 
-captureButton.addEventListener("click", () => {
+/** Set by "Capture & upload": once the capture is ready, upload it without another click. */
+let uploadAfterCapture = false;
+
+captureButton.addEventListener("click", () => startCapture(capturesUploadDirectly()));
+
+function startCapture(thenUpload: boolean) {
+  uploadAfterCapture = thenUpload;
   previewGeneration += 1;
   currentCapture = null;
   fullCapture = null;
@@ -1371,7 +1456,7 @@ captureButton.addEventListener("click", () => {
     excludedTopLevelSections: excludedTopLevelSections(),
     layerAssetMode: layerAssetModeInput.value as LayerAssetMode,
   });
-});
+}
 
 frameFilterInput.addEventListener("input", applyFrameFilter);
 
@@ -1385,15 +1470,18 @@ clearFrameSelectionButton.addEventListener("click", () => {
   void updateSelectedCapture();
 });
 
-uploadButton.addEventListener("click", () => {
+function startUpload() {
   if (discardStalePendingUpload()) {
     void uploadCapture();
     return;
   }
   void (pendingUpload ? finishUpload([]) : uploadCapture());
-});
+}
+uploadButton.addEventListener("click", startUpload);
+previewFirstInput.addEventListener("change", refreshPrimaryAction);
 tokenInput.addEventListener("input", () => {
   discardStalePendingUpload();
+  if (tokenInput.value.trim() && status.textContent === startupStatus) setStatus("");
   refreshPrimaryAction();
 });
 
@@ -1446,8 +1534,13 @@ window.onmessage = (event: MessageEvent) => {
   const message = (event.data as { pluginMessage?: unknown } | undefined)?.pluginMessage;
   if (!message || typeof message !== "object") return;
   if ((message as { type?: unknown }).type === "account-loaded") {
-    const loaded = message as { account: PluginAccount | null; destination: Partial<CaptureDestination> | null };
+    const loaded = message as { account: PluginAccount | null; destination: Partial<CaptureDestination> | null; scope?: string | null; relaunch?: boolean };
     savedDestination = loaded.destination;
+    if (loaded.scope && Array.from(scopeInput.options).some((option) => option.value === loaded.scope)) {
+      scopeInput.value = loaded.scope;
+      updatePageExclusionsVisibility();
+    }
+    relaunchPending = Boolean(loaded.relaunch);
     if (loaded.account) {
       account = loaded.account;
       void loadTargets();
@@ -1455,6 +1548,12 @@ window.onmessage = (event: MessageEvent) => {
       if (status.textContent === startupStatus) setStatus("");
     }
     renderAccount();
+    maybeStartRelaunch();
+    return;
+  }
+  if ((message as { type?: unknown }).type === "selection") {
+    selectionState = message as SelectionMessage;
+    renderSelectionInfo();
     return;
   }
   const data = message as CaptureReadyMessage | CaptureProgressMessage | CaptureErrorMessage;
@@ -1463,6 +1562,7 @@ window.onmessage = (event: MessageEvent) => {
     return;
   }
   if (data.type === "capture-error") {
+    uploadAfterCapture = false;
     setStatus(data.message, "error");
     setBusy(false);
     return;
@@ -1471,7 +1571,9 @@ window.onmessage = (event: MessageEvent) => {
   fullCapture = data;
   renderFrameManifest(data);
   const includedFrameIds = selectedFrameIds();
-  void prepareSelectedCapture(filterCaptureToFrameIds(data, includedFrameIds));
+  const thenUpload = uploadAfterCapture;
+  uploadAfterCapture = false;
+  void prepareSelectedCapture(filterCaptureToFrameIds(data, includedFrameIds), thenUpload);
 };
 
 // ── Sign-in and destination ─────────────────────────────────────────────────────────────────────────
@@ -1628,7 +1730,27 @@ async function loadTargets() {
   } finally {
     targetsLoading = false;
     renderAccount();
+    maybeStartRelaunch();
   }
+}
+
+/** Opened from "Capture to Handoff" in the properties panel. */
+let relaunchPending = false;
+
+/** Once the saved project has loaded, capture and upload with the last scope, no clicks needed. */
+function maybeStartRelaunch() {
+  if (!relaunchPending || targetsLoading || busy) return;
+  relaunchPending = false;
+  if (!account && !tokenInput.value.trim()) {
+    setStatus("Sign in to capture to Handoff.", "warning");
+    return;
+  }
+  const problem = signedInDestinationProblem();
+  if (problem) {
+    setStatus(problem, "warning");
+    return;
+  }
+  startCapture(true);
 }
 
 function fillSelect(select: HTMLSelectElement, options: Array<{ value: string; label: string }>, value: string) {

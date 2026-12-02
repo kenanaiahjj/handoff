@@ -52,12 +52,16 @@ export type UploadSessionState = {
   progressByUpload: Map<string, number>;
 };
 
+/** Files the handoff's latest version already stores, by asset key, so they aren't uploaded again. */
+export type ReusedAssets = { versionId: string; objectKeys: Record<string, string> };
+
 export type FinalizeManifest = {
   snapshotPath: string;
   assets: Record<string, string>;
   baselineVersionId: string | null;
   frameMatches: Array<{ beforeFrameId: string; afterFrameId: string }>;
   pageMode?: "add" | "replace";
+  reusedAssets?: ReusedAssets;
 };
 
 type XhrFactory = () => XMLHttpRequest;
@@ -217,6 +221,12 @@ export async function renewCaptureSession(input: {
 }
 
 export function buildFinalizeManifest(input: FinalizeManifest): FinalizeManifest {
+  const reused = input.reusedAssets && Object.keys(input.reusedAssets.objectKeys).length ? input.reusedAssets : null;
+  if (reused) {
+    for (const assetKey of Object.keys(reused.objectKeys)) {
+      if (assetKey in input.assets) throw new Error(`${assetKey} is both uploaded and reused.`);
+    }
+  }
   return {
     snapshotPath: assertPath(input.snapshotPath),
     assets: Object.fromEntries(Object.entries(input.assets).map(([assetKey, path]) => {
@@ -226,7 +236,47 @@ export function buildFinalizeManifest(input: FinalizeManifest): FinalizeManifest
     baselineVersionId: input.baselineVersionId,
     frameMatches: input.frameMatches,
     ...(input.pageMode ? { pageMode: input.pageMode } : {}),
+    ...(reused ? { reusedAssets: { versionId: reused.versionId, objectKeys: Object.fromEntries(Object.entries(reused.objectKeys).map(([key, path]) => [key, assertPath(path)])) } } : {}),
   };
+}
+
+/**
+ * Asks Handoff which of these files its latest version of the handoff already has, byte for byte, so
+ * a capture of a whole page only uploads the screens that changed. Never fails the capture: any
+ * problem (an older server, a dropped connection) just means every file is uploaded as before.
+ */
+export async function findStoredAssets(input: {
+  handoffOrigin: string;
+  token: string;
+  assets: UploadDescriptor[];
+  signal?: AbortSignal;
+  fetcher?: typeof fetch;
+}): Promise<ReusedAssets | null> {
+  if (!input.assets.length) return null;
+  const fetcher = input.fetcher ?? fetch;
+  try {
+    const response = await fetcher(new URL("/api/capture-sessions/reusable", input.handoffOrigin), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${input.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ assets: input.assets.map(({ assetKey, fileName, contentType, sizeBytes, sha256 }) => ({ assetKey, fileName, contentType, sizeBytes, sha256 })) }),
+      mode: "cors",
+      credentials: "omit",
+      redirect: "error",
+      signal: input.signal,
+    });
+    if (!response.ok) return null;
+    const body = await response.json() as unknown;
+    if (!record(body) || typeof body.versionId !== "string" || !body.versionId || !record(body.objectKeys)) return null;
+    const declared = new Set(input.assets.map((asset) => asset.assetKey));
+    const objectKeys: Record<string, string> = {};
+    for (const [assetKey, path] of Object.entries(body.objectKeys)) {
+      if (declared.has(assetKey) && typeof path === "string" && /^[a-f0-9]{48}$/.test(path)) objectKeys[assetKey] = path;
+    }
+    return Object.keys(objectKeys).length ? { versionId: body.versionId, objectKeys } : null;
+  } catch (error) {
+    if (input.signal?.aborted) throw error;
+    return null;
+  }
 }
 
 export function createUploadSessionState(): UploadSessionState {
