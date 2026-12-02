@@ -2622,21 +2622,49 @@ html[data-splash="seen"] .app-splash {
 .asset-box-dock {
   position: relative;
   display: grid;
-  width: 46px;
-  height: 46px;
+  width: 50px;
+  height: 50px;
   place-items: center;
-  border: 1px solid rgb(255 255 255 / 0.1);
-  border-radius: 14px;
-  background: var(--surface);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 16px;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgb(255 255 255 / 0.16), transparent 60%),
+    linear-gradient(180deg, rgb(58 58 64 / 0.62), rgb(24 24 28 / 0.72));
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
   color: #ffb27a;
-  box-shadow: 0 10px 28px rgb(0 0 0 / 0.45);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 -1px 0 rgb(0 0 0 / 0.35),
+    inset 0 0 0 1px rgb(255 255 255 / 0.03),
+    0 1px 2px rgb(0 0 0 / 0.4),
+    0 14px 34px -6px rgb(0 0 0 / 0.6);
   opacity: 0;
   transform: translateY(12px) scale(0.85);
   visibility: hidden;
-  transition: opacity 200ms ease, transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2), visibility 0s linear 260ms, border-color 150ms ease, background-color 150ms ease, width 220ms ease;
+  transition: opacity 200ms ease, transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2), visibility 0s linear 260ms, border-color 150ms ease, background-color 150ms ease, box-shadow 200ms ease, width 220ms ease;
 }
+/* A warm glow pools in the glass while something is dropping in. */
+.asset-box-dock::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(70% 60% at 50% 70%, rgb(255 138 61 / 0.35), transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+.asset-box-dock[data-receiving]::before, .asset-box-dock[data-over]::before { opacity: 1; }
+.asset-box-dock[data-receiving] { border-color: rgb(255 170 110 / 0.45); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 0 0 4px rgb(255 138 61 / 0.12), 0 14px 34px -6px rgb(255 120 40 / 0.35); }
+.asset-box-art { position: relative; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.35)); }
 .asset-box[data-visible] .asset-box-dock { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
-.asset-box-dock:hover { background: #2a2a2a; }
+.asset-box-dock:hover {
+  border-color: rgb(255 255 255 / 0.2);
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgb(255 255 255 / 0.22), transparent 60%),
+    linear-gradient(180deg, rgb(66 66 72 / 0.66), rgb(28 28 32 / 0.76));
+}
 .asset-box-dock:active { transform: scale(0.94); }
 .asset-box-dock[data-dragging] {
   width: 132px;
@@ -2656,16 +2684,17 @@ html[data-splash="seen"] .app-splash {
   position: absolute;
   top: -6px;
   right: -6px;
-  min-width: 19px;
-  height: 19px;
-  border: 2px solid var(--surface);
+  min-width: 20px;
+  height: 20px;
+  border: 1px solid rgb(255 214 180 / 0.6);
   border-radius: 9999px;
-  background: #ff8a3d;
-  padding: 0 4px;
-  font-size: 10px;
+  background: linear-gradient(180deg, #ffb070, #ff7a2a);
+  padding: 0 5px;
+  font-size: 10.5px;
   font-weight: 700;
-  line-height: 15px;
-  color: #1a0f07;
+  line-height: 18px;
+  color: #2a1204;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 2px 8px rgb(255 110 30 / 0.45), 0 0 0 2px rgb(20 20 24 / 0.65);
   font-variant-numeric: tabular-nums;
 }
 .asset-box-panel {
@@ -2674,10 +2703,18 @@ html[data-splash="seen"] .app-splash {
   max-height: min(460px, calc(100vh - 160px));
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgb(255 255 255 / 0.1);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: 0 24px 60px rgb(0 0 0 / 0.55);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 18px;
+  background:
+    radial-gradient(140% 60% at 0% 0%, rgb(255 255 255 / 0.09), transparent 55%),
+    linear-gradient(180deg, rgb(40 40 46 / 0.74), rgb(20 20 24 / 0.84));
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    inset 0 0 0 1px rgb(255 255 255 / 0.03),
+    0 2px 6px rgb(0 0 0 / 0.3),
+    0 30px 70px -12px rgb(0 0 0 / 0.7);
   transform-origin: bottom left;
 }
 .asset-box-grid {
@@ -2698,9 +2735,9 @@ html[data-splash="seen"] .app-splash {
   display: grid;
   aspect-ratio: 1;
   place-items: center;
-  border-radius: 9px;
-  background: repeating-conic-gradient(#2a2a2a 0 25%, #252525 0 50%) 0 0 / 12px 12px;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.02));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
 .asset-thumb { display: block; border-radius: 3px; background-repeat: no-repeat; box-shadow: 0 2px 8px rgb(0 0 0 / 0.4); }
 .asset-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 500; color: var(--foreground, #eee); }
@@ -2775,10 +2812,11 @@ html[data-splash="seen"] .app-splash {
   position: fixed;
   z-index: 9999;
   pointer-events: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background-repeat: no-repeat;
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.15);
-  will-change: transform, opacity;
+  box-shadow: 0 18px 40px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.18);
+  transform-origin: center;
+  will-change: transform, opacity, clip-path;
 }
 .asset-burst { position: absolute; left: 50%; top: 50%; pointer-events: none; }
 .asset-burst span {

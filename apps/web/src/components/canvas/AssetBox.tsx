@@ -130,41 +130,74 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
   // Items whose screen isn't in this version any more drop out quietly.
   const shown = useMemo(() => items.filter((item) => byId.has(item.frameId)), [byId, items]);
 
-  /** A thumbnail that arcs from where it was added into the box. */
+  /** Items still in the air: the lid stays open until the last one lands. */
+  const [inFlight, setInFlight] = useState(0);
+  const flyingRef = useRef(0);
+
+  /**
+   * A copy of the screen lifts off where it sits on the canvas (or where it was added from), arcs
+   * over to the box, hovers above the open lid and drops in, swallowed from the bottom up.
+   */
   const fly = useCallback((item: AssetBoxItem, origin: Origin, delay: number) => {
     const dock = dockRef.current?.getBoundingClientRect();
     const screen = byId.get(item.frameId);
-    if (!dock || !origin || !screen || reducedMotion()) return;
-    const from = "width" in origin ? { x: origin.left + origin.width / 2, y: origin.top + origin.height / 2 } : origin;
-    const to = { x: dock.left + dock.width / 2, y: dock.top + dock.height / 2 - 4 };
+    if (!dock || !screen || reducedMotion()) return false;
     const crop = item.area ?? { x: 0, y: 0, width: screen.sourceWidth, height: screen.sourceHeight };
-    const fit = Math.min(56 / Math.max(1, crop.width), 56 / Math.max(1, crop.height));
+    const aspect = Math.max(1, crop.width) / Math.max(1, crop.height);
+    // Start from the screen itself when it's on screen, so the copy peels off the real thing.
+    const onCanvas = item.kind === "screen" ? document.querySelector<HTMLElement>(`[data-asset-screen="${CSS.escape(item.frameId)}"]`)?.getBoundingClientRect() : undefined;
+    const visibleOnCanvas = onCanvas && onCanvas.width > 4 && onCanvas.right > 0 && onCanvas.bottom > 0 && onCanvas.left < window.innerWidth && onCanvas.top < window.innerHeight;
+    let from: { x: number; y: number };
+    let width: number;
+    if (visibleOnCanvas) {
+      from = { x: onCanvas.left + onCanvas.width / 2, y: onCanvas.top + onCanvas.height / 2 };
+      width = Math.min(onCanvas.width, 280 * Math.min(1, aspect));
+    } else if (origin) {
+      from = "width" in origin ? { x: origin.left + origin.width / 2, y: origin.top + origin.height / 2 } : origin;
+      width = 64 * Math.min(1, aspect);
+    } else {
+      return false;
+    }
+    width = Math.max(10, width);
+    const height = Math.max(10, width / aspect);
+    const fit = width / Math.max(1, crop.width);
     const ghost = document.createElement("span");
     ghost.className = "asset-fly";
     Object.assign(ghost.style, {
-      left: `${from.x}px`,
-      top: `${from.y}px`,
-      width: `${Math.max(8, crop.width * fit)}px`,
-      height: `${Math.max(8, crop.height * fit)}px`,
+      left: `${from.x - width / 2}px`,
+      top: `${from.y - height / 2}px`,
+      width: `${width}px`,
+      height: `${height}px`,
       backgroundImage: `url("${screen.imageSrc}")`,
       backgroundSize: `${screen.sourceWidth * fit}px ${screen.sourceHeight * fit}px`,
       backgroundPosition: `${-crop.x * fit}px ${-crop.y * fit}px`,
     });
     document.body.appendChild(ghost);
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    const lift = Math.min(160, Math.max(60, Math.hypot(dx, dy) * 0.35));
+    // The box's mouth sits just under the lid hinge.
+    const mouth = { x: dock.left + dock.width / 2, y: dock.top + dock.height * 0.46 };
+    const dx = mouth.x - from.x;
+    const dy = mouth.y - from.y;
+    const small = 22 / Math.max(width, height);
+    const lift = Math.min(170, Math.max(70, Math.hypot(dx, dy) * 0.3));
+    const at = (x: number, y: number, scale: number, rotate: number) => `translate(${x}px, ${y}px) scale(${scale}) rotate(${rotate}deg)`;
+    flyingRef.current += 1;
+    setInFlight(flyingRef.current);
     const animation = ghost.animate([
-      { transform: "translate(-50%, -50%) scale(0.6) rotate(0deg)", opacity: 0 },
-      { transform: "translate(-50%, -50%) scale(1.08) rotate(-4deg)", opacity: 1, offset: 0.12 },
-      { transform: `translate(calc(-50% + ${dx * 0.5}px), calc(-50% + ${dy * 0.5 - lift}px)) scale(0.9) rotate(6deg)`, opacity: 1, offset: 0.55 },
-      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.18) rotate(12deg)`, opacity: 0.4 },
-    ], { duration: 620, delay, easing: "cubic-bezier(0.45, 0, 0.2, 1)", fill: "both" });
-    animation.onfinish = () => {
+      { transform: at(0, 0, 1, 0), opacity: 1, clipPath: "inset(0 0 0 0 round 6px)", offset: 0 },
+      { transform: at(0, -10, 1.04, -2), opacity: 1, offset: 0.1 },
+      { transform: at(dx * 0.45, dy * 0.45 - lift, Math.max(small * 3, 0.42), 5), opacity: 1, offset: 0.5 },
+      { transform: at(dx, dy - 30, small * 1.5, 0), opacity: 1, clipPath: "inset(0 0 0 0 round 6px)", offset: 0.8 },
+      { transform: at(dx, dy + 6, small, 0), opacity: 0.9, clipPath: "inset(0 0 100% 0 round 6px)", offset: 1 },
+    ], { duration: 760, delay, easing: "cubic-bezier(0.5, 0, 0.25, 1)", fill: "both" });
+    const land = () => {
       ghost.remove();
-      setPop((value) => value + 1);
+      flyingRef.current = Math.max(0, flyingRef.current - 1);
+      setInFlight(flyingRef.current);
+      if (!flyingRef.current) setPop((value) => value + 1);
     };
-    animation.oncancel = () => ghost.remove();
+    animation.onfinish = land;
+    animation.oncancel = land;
+    return true;
   }, [byId]);
 
   const add = useCallback((incoming: AssetBoxItem[], origin: Origin = null) => {
@@ -176,8 +209,11 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
       return;
     }
     commit([...current, ...fresh]);
-    fresh.slice(0, 8).forEach((item, index) => fly(item, origin, index * 55));
-    if (!origin || reducedMotion()) setPop((value) => value + 1);
+    // The dock may only appear with this first item: measure it once it has laid out.
+    requestAnimationFrame(() => {
+      const flew = fresh.slice(0, 8).map((item, index) => fly(item, origin, index * 70)).some(Boolean);
+      if (!flew) setPop((value) => value + 1);
+    });
   }, [commit, fly]);
 
   const remove = useCallback((key: string) => commit(itemsRef.current.filter((item) => item.key !== key)), [commit]);
@@ -337,7 +373,8 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
           data-dragging={dragging || undefined}
           data-over={over || undefined}
           key={`dock-${pop}`}
-          data-pop={pop ? "" : undefined}
+          data-pop={pop && !inFlight ? "" : undefined}
+          data-receiving={inFlight ? "" : undefined}
           onClick={toggleOpen}
           onDragLeave={() => setOver(false)}
           onDragOver={(event) => {
@@ -364,7 +401,7 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
           title={dragging ? "Drop to add to the box" : "Asset box (B)"}
           type="button"
         >
-          <BoxArt open={dragging || over} />
+          <BoxArt open={dragging || over || inFlight > 0} />
           {count ? <span className="asset-box-count">{count}</span> : null}
           {dragging ? <span className="asset-box-droplabel">{over ? "Let go to add" : "Drop here"}</span> : null}
         </button>

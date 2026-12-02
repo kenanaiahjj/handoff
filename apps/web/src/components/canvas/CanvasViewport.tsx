@@ -1107,6 +1107,7 @@ frame.kind === "overview" && frame.exact ? stableInViewScreens.map((screen) => {
             return (
               <div
                 className="pointer-events-none absolute"
+                data-asset-screen={screen.id}
                 key={screen.id}
                 style={{
                   left: screen.sourceX - frame.sourceX,

@@ -233,7 +233,7 @@ export function FrameNavigator({
       <li data-frame-id={frame.id} key={frame.id}>
         <button
           aria-pressed={selected}
-          className={"flex min-h-9 w-full items-center gap-2 rounded-control px-2.5 text-left text-[13px] font-medium transition-colors " + (multiSelected ? "bg-[#0d99ff]/15 text-foreground shadow-[inset_2px_0_0_#0d99ff] hover:bg-[#0d99ff]/20" : selected ? "bg-surface-strong text-foreground" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground")}
+          className={"flex min-h-9 w-full items-center gap-2 rounded-control px-2.5 text-left text-[13px] font-medium transition-colors " + (multiSelected ? "bg-[#0d99ff]/15 text-foreground hover:bg-[#0d99ff]/20" : selected ? "bg-surface-strong text-foreground" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground")}
           data-multi-selected={multiSelected ? "" : undefined}
           draggable={!selecting}
           onDragStart={(event) => {
