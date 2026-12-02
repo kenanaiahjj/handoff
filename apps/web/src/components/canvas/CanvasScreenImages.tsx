@@ -1,9 +1,10 @@
 "use client";
 
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { RetryingCanvasImage } from "./RetryingImage";
 import type { CanvasFrameOption } from "./FrameNavigator";
 import { canvasImageVariantSrc, pickCanvasImageSize, type CanvasImageSize } from "./canvas-screen-culling";
+import { storedOrNeededSize, storedScreensVersion, subscribeStoredScreens } from "./screen-prefetch";
 
 /** The canvas colour behind the dot grid (.review-dot-grid). */
 const canvasBackground = "var(--background)";
@@ -36,8 +37,11 @@ export const CanvasScreenImages = memo(function CanvasScreenImages({ screens, or
   // The largest size each screen has been drawn at. Zooming back out keeps it (it's cached) rather
   // than fetching a smaller copy.
   const [drawnSizes, setDrawnSizes] = useState<ReadonlyMap<string, CanvasImageSize>>(() => new Map());
+  // Re-render when the background download stores another image, so a sharper copy already on this
+  // device replaces a smaller one without waiting on the network.
+  useSyncExternalStore(subscribeStoredScreens, storedScreensVersion, () => 0);
   const sizeFor = (screen: CanvasFrameOption) =>
-    Math.max(drawnSizes.get(screen.id) ?? 0, pickCanvasImageSize(need, screen)) as CanvasImageSize;
+    Math.max(drawnSizes.get(screen.id) ?? 0, storedOrNeededSize(screen, pickCanvasImageSize(need, screen))) as CanvasImageSize;
 
   useEffect(() => {
     setDrawnSizes((current) => {

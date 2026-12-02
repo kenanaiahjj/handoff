@@ -8,11 +8,16 @@
 const CACHE = "asbir-device-cache-v1";
 const MAX_ENTRIES = 6000;
 
-const cacheable = [
+const imageRoutes = [
   /^\/api\/assets\/[^/]+$/,
   /^\/api\/review\/[^/]+\/assets\/[^/]+$/,
+];
+const cacheable = [
+  ...imageRoutes,
   /^\/api\/workspaces\/[^/]+\/projects\/[^/]+\/handoffs\/[^/]+\/versions\/[^/]+\/frames\/[^/]+\/nodes$/,
 ];
+// The canvas's smaller screen copies; any other query string (downloads) is left alone.
+const imageVariantQuery = /^\?size=(half|quarter)$/;
 
 self.addEventListener("install", () => {
   // Replace any older worker right away.
@@ -33,20 +38,29 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || request.mode === "navigate") return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || url.search) return;
+  if (url.origin !== self.location.origin) return;
+  const isImage = imageRoutes.some((pattern) => pattern.test(url.pathname));
+  if (url.search && !(isImage && imageVariantQuery.test(url.search))) return;
   if (!cacheable.some((pattern) => pattern.test(url.pathname))) return;
-  event.respondWith(cacheFirst(request, event));
+  event.respondWith(cacheFirst(request, event, isImage));
 });
 
-async function cacheFirst(request, event) {
+async function cacheFirst(request, event, isImage) {
   const cache = await caches.open(CACHE);
-  const hit = await cache.match(request);
+  const hit = await cache.match(request.url);
   if (hit) return hit;
 
-  const response = await fetch(request);
+  // Screen images redirect to Storage on another origin. Fetched as an <img> that answer is opaque
+  // and can't be kept, so ask for it in CORS mode (Storage allows it); fall back to the plain request.
+  let response = null;
+  if (isImage) {
+    response = await fetch(request.url, { mode: "cors", credentials: "same-origin" }).catch(() => null);
+    if (response && !response.ok) response = null;
+  }
+  response ??= await fetch(request);
   // Only keep complete, successful answers; errors and "not allowed" responses are never stored.
-  if (response.status === 200 && response.type === "basic") {
-    event.waitUntil(cache.put(request, response.clone()).then(() => trim(cache)).catch(() => undefined));
+  if (response.status === 200 && (response.type === "basic" || response.type === "cors")) {
+    event.waitUntil(cache.put(request.url, response.clone()).then(() => trim(cache)).catch(() => undefined));
   }
   return response;
 }

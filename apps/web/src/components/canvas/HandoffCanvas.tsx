@@ -61,6 +61,7 @@ import {
 import type { VersionOption } from "./VersionCompare";
 import { cssTextForNode } from "./css-from-node";
 import { screensInFlowOrder } from "./screen-flow-order";
+import { prefetchScreenImages, screenPrefetchPlan } from "./screen-prefetch";
 import type { RoleFeatureFlags } from "@/src/lib/role-features";
 import type { SnapshotDiffChange } from "../../server/services/diff";
 
@@ -590,6 +591,24 @@ export function HandoffCanvas({
   const selectedCommentId = localSelectedCommentId ?? linkedCommentId;
   const annotationsEndpoint = commentsEndpoint.replace(/\/comments$/, "/annotations");
   const selectedFrame = screens.find((frame) => frame.id === selectedFrameId) ?? null;
+  // Once the canvas has settled, quietly download every screen (small copies, then full quality)
+  // so it stays complete and sharp when the connection slows down. Starts over for another version.
+  const prefetchFirstId = useRef(selectedFrameId);
+  const prefetchUrls = useMemo(() => {
+    const images = overviewFrame?.kind === "overview" ? [overviewFrame, ...screens] : screens;
+    return screenPrefetchPlan(images, prefetchFirstId.current ? [prefetchFirstId.current] : []);
+  }, [overviewFrame, screens]);
+  // Keyed on the addresses themselves, so a re-render with the same screens never restarts it.
+  const prefetchKey = prefetchUrls.join("\n");
+  useEffect(() => {
+    if (!prefetchKey) return;
+    const controller = new AbortController();
+    const start = window.setTimeout(() => void prefetchScreenImages(prefetchKey.split("\n"), { signal: controller.signal }), 2500);
+    return () => {
+      window.clearTimeout(start);
+      controller.abort();
+    };
+  }, [prefetchKey]);
   // Picked screens still on the canvas, in page order (the order they export in).
   const selectedScreens = screenSelection.size ? canvasScreens.filter((frame) => screenSelection.has(frame.id)) : [];
   // Tools that take the pointer over from pan and select: the eyedropper (E), Draw (P), Measure (R) and Flow (F).
