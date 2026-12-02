@@ -103,8 +103,14 @@
 
 html {
   background: var(--background);
-  scrollbar-color: var(--border-strong) var(--surface-inset);
-  scrollbar-width: thin;
+}
+/* Firefox only: Chrome switches to its own wide scrollbar (and ignores the slim one below) as soon
+   as scrollbar-color is set, and every element inherits it. */
+@supports (-moz-appearance: none) {
+  html {
+    scrollbar-color: rgb(255 255 255 / 0.16) transparent;
+    scrollbar-width: thin;
+  }
 }
 
 body {
@@ -162,10 +168,12 @@ select option {
   color: var(--foreground);
 }
 
+/* A slim pill: 8px of room, a 4px thumb, no track. */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
+::-webkit-scrollbar-corner { background: transparent; }
 
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -173,13 +181,13 @@ select option {
 
 ::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
-  background-clip: padding-box;
   border-radius: 999px;
-  background: var(--border-strong);
+  background-color: rgb(255 255 255 / 0.16);
+  background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--foreground-subtle);
+  background-color: rgb(255 255 255 / 0.3);
 }
 
 ::selection {

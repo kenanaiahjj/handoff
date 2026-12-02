@@ -48,6 +48,8 @@ const FLAPS = {
 } as const;
 type FlapName = keyof typeof FLAPS;
 const FLAP_LENGTH = EDGE / 2;
+/** Folded first, under the other two: hidden while the box is shut. */
+const UNDER = new Set<FlapName>(["backLeft", "frontRight"]);
 
 /** The flap as a transform of a unit square: along its hinge, then out at the given angle. */
 function flapMatrix(name: FlapName, degrees: number) {
@@ -79,7 +81,13 @@ export function AssetCrate({ open, peek, crateRef, insideRef }: {
   useEffect(() => {
     const apply = (degrees: number) => {
       angle.current = degrees;
-      (Object.keys(FLAPS) as FlapName[]).forEach((name) => flapRefs.current[name]?.setAttribute("transform", flapMatrix(name, degrees)));
+      (Object.keys(FLAPS) as FlapName[]).forEach((name) => {
+        const node = flapRefs.current[name];
+        if (!node) return;
+        node.setAttribute("transform", flapMatrix(name, degrees));
+        // The under pair is hidden when shut, so the closed top shows one clean seam down the middle.
+        if (UNDER.has(name)) node.style.opacity = String(Math.min(1, Math.max(0, degrees / 24)));
+      });
     };
     const from = angle.current;
     if (reducedMotion() || from === target) {
@@ -101,6 +109,7 @@ export function AssetCrate({ open, peek, crateRef, insideRef }: {
       d="M0 0H1V1H0Z"
       fill={`url(#${id}-${fill})`}
       ref={(node) => { flapRefs.current[name] = node; }}
+      style={UNDER.has(name) ? { opacity: 0 } : undefined}
       stroke="rgb(255 255 255 / 0.5)"
       strokeLinejoin="round"
       strokeWidth="0.7"
@@ -118,8 +127,8 @@ export function AssetCrate({ open, peek, crateRef, insideRef }: {
             <stop offset="1" stopColor="#141418" />
           </linearGradient>
           <linearGradient id={`${id}-flap-back`} x1="0" x2="1" y1="0" y2="1">
-            <stop offset="0" stopColor="#b4b4be" />
-            <stop offset="1" stopColor="#6a6a76" />
+            <stop offset="0" stopColor="#7c7c87" />
+            <stop offset="1" stopColor="#43434c" />
           </linearGradient>
         </defs>
         <path d={path(B00, BA0, BAA, B0A)} fill="#0e0e11" />
@@ -132,16 +141,16 @@ export function AssetCrate({ open, peek, crateRef, insideRef }: {
       <svg className="asset-crate-layer asset-crate-front" overflow="visible" viewBox={`0 0 ${SIZE} ${SIZE}`}>
         <defs>
           <linearGradient id={`${id}-left`} x1="0" x2="0.6" y1="0" y2="1">
-            <stop offset="0" stopColor="#c9c9d3" />
-            <stop offset="1" stopColor="#5a5a66" />
+            <stop offset="0" stopColor="#8e8e99" />
+            <stop offset="1" stopColor="#3a3a43" />
           </linearGradient>
           <linearGradient id={`${id}-right`} x1="1" x2="0.4" y1="0" y2="1">
-            <stop offset="0" stopColor="#8c8c98" />
-            <stop offset="1" stopColor="#2a2a32" />
+            <stop offset="0" stopColor="#5c5c67" />
+            <stop offset="1" stopColor="#1b1b21" />
           </linearGradient>
           <linearGradient id={`${id}-flap-front`} x1="0" x2="1" y1="0" y2="1">
-            <stop offset="0" stopColor="#e2e2ea" />
-            <stop offset="1" stopColor="#9c9ca8" />
+            <stop offset="0" stopColor="#a6a6b1" />
+            <stop offset="1" stopColor="#5f5f6a" />
           </linearGradient>
           <linearGradient id={`${id}-gloss`} x1="0" x2="1" y1="0" y2="0.4">
             <stop offset="0" stopColor="rgb(255 255 255 / 0.5)" />

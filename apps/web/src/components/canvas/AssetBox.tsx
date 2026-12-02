@@ -496,7 +496,8 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
           title={dragging ? "Drop to add to the box" : "Asset box (B)"}
           type="button"
         >
-          <AssetCrate crateRef={crateRef} insideRef={insideRef} open={dragging || over || inFlight > 0} peek={hovering} />
+          {/* Open while its contents are showing, something is on its way in, or a screen is dragged over. */}
+          <AssetCrate crateRef={crateRef} insideRef={insideRef} open={open || dragging || over || inFlight > 0} peek={hovering} />
           {count ? <span className="asset-box-count" key={count}>{count}</span> : null}
           {dragging ? <span className="asset-box-droplabel">{over ? "Let go to add" : "Drop here"}</span> : null}
         </button>
