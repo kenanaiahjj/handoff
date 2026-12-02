@@ -9,8 +9,7 @@ import {
   PluginSignedOutError,
   pollSignIn,
   resolveDestination,
-  startCaptureSession,
-} from "../src/plugin-account.ts";
+  startCaptureSession, loadProjectIcon } from "../src/plugin-account.ts";
 
 const origin = "https://handoff.example.com";
 const requestId = "0b6f3f8e-8c1f-4d55-9a49-1f0d9a3c2b10";
@@ -99,4 +98,19 @@ test("starting a capture sends the bearer token and returns the one-time token",
   assert.equal(seen[0].url, `${origin}/api/capture-sessions/plugin/sessions`);
   assert.equal(seen[0].init.headers.Authorization, "Bearer asbir_figma_t");
   assert.equal(seen[0].init.credentials, "omit");
+});
+
+test("loads a project's logo with the plugin's token, and skips projects without one", async () => {
+  const calls = [];
+  const fetcher = async (url, init) => {
+    calls.push([url, init.headers.Authorization]);
+    return new Response(new Blob([new Uint8Array([0x89, 0x50])], { type: "image/png" }), { status: 200 });
+  };
+  const blob = await loadProjectIcon("https://handoff.example", "asbir_figma_t", { id: "p1", iconVersion: "abc123" }, fetcher);
+  assert.equal(blob?.type, "image/png");
+  assert.deepEqual(calls, [["https://handoff.example/api/capture-sessions/plugin/projects/p1/icon?v=abc123", "Bearer asbir_figma_t"]]);
+  assert.equal(await loadProjectIcon("https://handoff.example", "t", { id: "p2", iconVersion: null }, fetcher), null);
+  assert.equal(calls.length, 1, "no request without a logo");
+  const notImage = async () => new Response("<svg/>", { status: 200, headers: { "Content-Type": "image/svg+xml" } });
+  assert.equal(await loadProjectIcon("https://handoff.example", "t", { id: "p3", iconVersion: "x" }, notImage), null);
 });

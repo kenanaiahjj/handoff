@@ -8,7 +8,8 @@
 export type PluginAccount = { token: string; name: string; email: string };
 
 export type CaptureTargetHandoff = { id: string; name: string; latestVersionLabel: string | null; suggestedVersion: string };
-export type CaptureTargetProject = { id: string; name: string; handoffs: CaptureTargetHandoff[] };
+/** iconVersion is a fingerprint of the project's logo, or null when it has none. */
+export type CaptureTargetProject = { id: string; name: string; iconVersion?: string | null; handoffs: CaptureTargetHandoff[] };
 export type CaptureTargetWorkspace = { id: string; name: string; projects: CaptureTargetProject[] };
 
 /** Where the next capture goes. handoffId "new" starts a handoff with newHandoffName. */
@@ -120,6 +121,25 @@ export async function startCaptureSession(
   if (response.status === 401) throw new PluginSignedOutError();
   if (!response.ok || typeof body.token !== "string") throw new Error(errorMessage(body, `Couldn't start the capture (status ${response.status}).`));
   return { token: body.token, expiresAt: String(body.expiresAt ?? "") };
+}
+
+/**
+ * A project's logo as an image Blob, or null when it has none or can't be loaded. Fetched with the
+ * plugin's token (an <img> can't send one); the fingerprint in the address keeps caches correct.
+ */
+export async function loadProjectIcon(origin: string, token: string, project: { id: string; iconVersion?: string | null }, fetcher: Fetcher = fetch) {
+  if (!project.iconVersion) return null;
+  try {
+    const response = await fetcher(`${endpoint(origin, `projects/${encodeURIComponent(project.id)}/icon`)}?v=${encodeURIComponent(project.iconVersion)}`, {
+      ...requestInit,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    return /^image\/(png|jpeg|webp)$/.test(blob.type) ? blob : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Best effort: signing out locally works even if the server can't be reached. */

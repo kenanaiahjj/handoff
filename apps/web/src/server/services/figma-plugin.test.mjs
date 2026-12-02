@@ -8,7 +8,7 @@ after(() => fixture.close());
 process.env.BETTER_AUTH_SECRET ??= "asbir-figma-plugin-test-secret-over-thirty-two-bytes";
 process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
 // Loaded after the test database exists: the auth module connects on import.
-const { bearerToken, CaptureSessionInputError, listCaptureTargets, startCaptureSessionFor } = await import("./figma-plugin.ts");
+const { bearerToken, CaptureSessionInputError, listCaptureTargets, pluginProjectIcon, startCaptureSessionFor } = await import("./figma-plugin.ts");
 const { WorkspaceAccessError } = await import("../workspace-access.ts");
 
 const ids = {
@@ -31,6 +31,7 @@ await pool.query(`
   CREATE TABLE handoff_version (id TEXT PRIMARY KEY, workspace_id TEXT, handoff_id TEXT, version_label TEXT, created_at TEXT);
   CREATE TABLE capture_session (id TEXT PRIMARY KEY, workspace_id TEXT, project_id TEXT, handoff_id TEXT, handoff_name TEXT,
     version_label TEXT, release_note TEXT, created_by_user_id TEXT, token_hash TEXT, expires_at TEXT, used_at TEXT, created_at TEXT);
+  CREATE TABLE project_icon (project_id TEXT PRIMARY KEY, content_type TEXT, bytes BYTEA, sha256 TEXT, updated_by_user_id TEXT, updated_at TEXT);
   INSERT INTO "user" VALUES ('ana', 'Ana', 'ana@example.com');
   INSERT INTO workspace VALUES ('${ids.w1}', 'Studio'), ('${ids.w2}', 'Client');
   INSERT INTO workspace_membership (workspace_id, user_id, role) VALUES ('${ids.w1}', 'ana', 'designer'), ('${ids.w2}', 'ana', 'reviewer');
@@ -42,6 +43,9 @@ await pool.query(`
   INSERT INTO handoff_version VALUES
     ('v1', '${ids.w1}', '${ids.h1}', '2.0.4 · Totals', '2026-11-20'),
     ('v2', '${ids.w1}', '${ids.h1}', '2.0.5 · Coupons', '2026-11-28');
+  INSERT INTO project_icon VALUES
+    ('${ids.p1}', 'image/png', '\\x89504e47'::bytea, 'abcdef0123456789abcdef', 'ana', '2026-11-01'),
+    ('${ids.p3}', 'image/png', '\\x89504e47'::bytea, 'fedcba9876543210fedcba', 'ana', '2026-11-01');
 `);
 
 test("lists only workspaces the person can capture into, newest handoff first, with the next version", async () => {
@@ -55,6 +59,16 @@ test("lists only workspaces the person can capture into, newest handoff first, w
     ["Onboarding", null, "1.0"],
   ]);
   assert.deepEqual(workspace.projects[1].handoffs, []);
+  assert.deepEqual(workspace.projects.map((project) => project.iconVersion), ["abcdef012345", null], "a logo's fingerprint, or null without one");
+});
+
+test("the plugin gets a project's logo only where it could capture", async () => {
+  const icon = await pluginProjectIcon("ana", ids.p1);
+  assert.equal(icon?.contentType, "image/png");
+  assert.deepEqual([...icon.bytes], [0x89, 0x50, 0x4e, 0x47]);
+  assert.equal(await pluginProjectIcon("ana", ids.p3), null, "reviewer-only workspace");
+  assert.equal(await pluginProjectIcon("ana", ids.p2), null, "no logo");
+  assert.equal(await pluginProjectIcon("someone-else", ids.p1), null, "not a member");
 });
 
 test("starting a capture follows the same rules as the web form", async () => {

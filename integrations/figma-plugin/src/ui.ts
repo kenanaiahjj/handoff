@@ -2,6 +2,7 @@ import { isPluginOutdated, pluginVersionUrl } from "./plugin-version";
 import {
   connectPageUrl,
   loadCaptureTargets,
+  loadProjectIcon,
   newHandoffValue,
   PluginSignedOutError,
   pollSignIn,
@@ -1490,6 +1491,7 @@ const accountName = document.querySelector<HTMLElement>("#account-name")!;
 const workspaceField = document.querySelector<HTMLElement>("#workspace-field")!;
 const workspaceSelect = document.querySelector<HTMLSelectElement>("#target-workspace")!;
 const projectSelect = document.querySelector<HTMLSelectElement>("#target-project")!;
+const projectLogo = document.querySelector<HTMLElement>("#project-logo")!;
 const handoffSelect = document.querySelector<HTMLSelectElement>("#target-handoff")!;
 const newHandoffField = document.querySelector<HTMLElement>("#new-handoff-field")!;
 const newHandoffNameInput = document.querySelector<HTMLInputElement>("#new-handoff-name")!;
@@ -1652,6 +1654,7 @@ function renderDestination(destination: CaptureDestination | null) {
   if (!destination) {
     for (const select of [workspaceSelect, projectSelect, handoffSelect]) select.replaceChildren();
     newHandoffField.hidden = true;
+    renderProjectLogo(null);
     return;
   }
   fillSelect(workspaceSelect, withProjects.map((workspace) => ({ value: workspace.id, label: workspace.name })), destination.workspaceId);
@@ -1662,7 +1665,33 @@ function renderDestination(destination: CaptureDestination | null) {
     ...(project?.handoffs ?? []).map((handoff) => ({ value: handoff.id, label: handoff.latestVersionLabel ? `${handoff.name} · ${handoff.latestVersionLabel}` : handoff.name })),
     { value: newHandoffValue, label: "New handoff…" },
   ], destination.handoffId);
+  renderProjectLogo(project ?? null);
   renderVersionSuggestion();
+}
+
+/** Logos already loaded this session, by project and fingerprint, as object URLs. */
+const projectLogoUrls = new Map<string, Promise<string | null>>();
+
+/** The picked project's logo beside its name, or its first letter while loading or without one. */
+function renderProjectLogo(project: { id: string; name: string; iconVersion?: string | null } | null) {
+  const initial = (project?.name.trim()[0] ?? "").toUpperCase();
+  projectLogo.replaceChildren(initial);
+  projectLogo.hidden = !project;
+  if (!project?.iconVersion || !account) return;
+  const key = `${project.id}:${project.iconVersion}`;
+  let url = projectLogoUrls.get(key);
+  if (!url) {
+    url = loadProjectIcon(__ASBIR_HANDOFF_ORIGIN__, account.token, project).then((blob) => (blob ? URL.createObjectURL(blob) : null));
+    projectLogoUrls.set(key, url);
+  }
+  void url.then((src) => {
+    // Only if this project is still the one picked.
+    if (!src || projectSelect.value !== project.id) return;
+    const image = document.createElement("img");
+    image.alt = "";
+    image.src = src;
+    projectLogo.replaceChildren(image);
+  });
 }
 
 function renderVersionSuggestion() {

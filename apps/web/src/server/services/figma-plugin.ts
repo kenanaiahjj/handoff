@@ -83,7 +83,18 @@ export async function listCaptureTargets(userId: string) {
       .all([workspaceIds])) as Array<{ id: string; workspaceId: string; projectId: string; name: string; latestVersionLabel: string | null }>)
     : [];
 
-  const workspaces = new Map<string, { id: string; name: string; projects: Array<{ id: string; name: string; handoffs: Array<{ id: string; name: string; latestVersionLabel: string | null; suggestedVersion: string }> }> }>();
+  // A short fingerprint per project with a logo, so the plugin knows to show it and when it changed.
+  const iconVersions = workspaceIds.length
+    ? new Map(((await database
+      .prepare(
+        `SELECT project_icon.project_id AS "projectId", substr(project_icon.sha256, 1, 12) AS "iconVersion"
+         FROM project_icon JOIN project ON project.id = project_icon.project_id
+         WHERE project.workspace_id = ANY(?)`,
+      )
+      .all([workspaceIds])) as Array<{ projectId: string; iconVersion: string }>).map((row) => [row.projectId, row.iconVersion]))
+    : new Map<string, string>();
+
+  const workspaces = new Map<string, { id: string; name: string; projects: Array<{ id: string; name: string; iconVersion: string | null; handoffs: Array<{ id: string; name: string; latestVersionLabel: string | null; suggestedVersion: string }> }> }>();
   for (const row of allowed) {
     let workspace = workspaces.get(row.workspaceId);
     if (!workspace) {
@@ -95,6 +106,7 @@ export async function listCaptureTargets(userId: string) {
     workspace.projects.push({
       id: projectId,
       name: row.projectName,
+      iconVersion: iconVersions.get(projectId) ?? null,
       handoffs: handoffs
         .filter((handoff) => handoff.workspaceId === row.workspaceId && handoff.projectId === projectId)
         .map((handoff) => ({
@@ -152,4 +164,22 @@ export async function startCaptureSessionFor(input: {
     releaseNote: input.releaseNote ?? null,
     createdBy: input.userId,
   });
+}
+
+/**
+ * A project's logo for the signed-in plugin: only for projects it could capture to (owners and
+ * designers of that workspace), so it shows no more than the project list already does.
+ */
+export async function pluginProjectIcon(userId: string, projectId: string) {
+  const row = (await getDatabase()
+    .prepare(
+      `SELECT workspace_membership.role, project_icon.content_type AS "contentType", project_icon.bytes, project_icon.sha256
+       FROM project
+       JOIN workspace_membership ON workspace_membership.workspace_id = project.workspace_id AND workspace_membership.user_id = ?
+       JOIN project_icon ON project_icon.project_id = project.id
+       WHERE project.id = ?`,
+    )
+    .get(userId, projectId)) as { role: WorkspaceRole; contentType: string; bytes: Buffer; sha256: string } | undefined;
+  if (!row || !isWorkspaceRoleAllowed(row.role, managerRoles)) return null;
+  return { contentType: row.contentType, bytes: row.bytes, sha256: row.sha256 };
 }

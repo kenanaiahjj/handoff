@@ -118,6 +118,10 @@
       .button-row { display: flex; gap: 8px; }
       .button-row > button { flex: 1 1 0; }
       #targets-message:empty { display: none; }
+      .project-picker { position: relative; }
+      .project-picker select { padding-left: 42px; }
+      .project-logo { position: absolute; left: 8px; top: 50%; display: grid; place-items: center; width: 24px; height: 24px; overflow: hidden; border-radius: 6px; background: var(--surface-strong); color: var(--foreground-muted); font-size: 11px; font-weight: 600; transform: translateY(-50%); pointer-events: none; }
+      .project-logo img { width: 100%; height: 100%; object-fit: cover; }
 
       /* Preview */
       .preview { overflow: hidden; border-radius: var(--radius-surface); background: var(--background); }
@@ -269,7 +273,10 @@
             </div>
             <div class="field">
               <label for="target-project">Project</label>
-              <select id="target-project"></select>
+              <div class="project-picker">
+                <span id="project-logo" class="project-logo" aria-hidden="true"></span>
+                <select id="target-project"></select>
+              </div>
             </div>
             <div class="field">
               <label for="target-handoff">Handoff</label>
