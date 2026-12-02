@@ -20,6 +20,7 @@ import { getElementDistanceGuides, type ElementRect } from "./element-distance-g
 import { formatPrecisePixelValue } from "./format-captured-measurement";
 import { overviewClipPath } from "./overview-clip";
 import { CanvasScreenImages } from "./CanvasScreenImages";
+import { CanvasSearchDim } from "./CanvasSearchDim";
 import { resolutionNeed, sameScreenIds, screensInView } from "./canvas-screen-culling";
 import { createZoomScaleSource, type ZoomScaleSource } from "./zoom-scale-source";
 import { marqueeRect, screensInMarquee, type MarqueeRect } from "./canvas-marquee";
@@ -98,6 +99,13 @@ export type CanvasViewportControls = {
   getPageView: () => CanvasPageRect | null;
 };
 
+/** Layers and screens that match a canvas search, and the one stepped to with ↑ ↓ / Enter. */
+export type CanvasSearchHighlight = {
+  nodeIds: readonly string[];
+  frameIds: readonly string[];
+  activeId: string | null;
+};
+
 /** An area in Figma page units. */
 export type CanvasPageRect = { x: number; y: number; width: number; height: number };
 
@@ -133,6 +141,8 @@ type CanvasViewportProps = {
   outlinesVisible: boolean;
   layoutGridsVisible: boolean;
   highlightedNodeIds: string[];
+  /** Find on the canvas: everything but these layers and screens is dimmed; the active one is outlined strongest. */
+  searchHighlight?: CanvasSearchHighlight | null;
   /** Elements that changed in this version, outlined when "Changes" is on. */
   changedNodeIds?: string[];
   /** Colour changed and new screens (border and label chip). Off when "Changes" is toggled off. */
@@ -313,6 +323,7 @@ export function CanvasViewport({
   outlinesVisible,
   layoutGridsVisible,
   highlightedNodeIds,
+  searchHighlight = null,
   changedNodeIds = [],
   changesVisible = true,
   viewMemoryKey = null,
@@ -985,6 +996,8 @@ export function CanvasViewport({
     offsetY: transform.offsetY,
     scale: transform.scale,
   };
+  // The area a search dims: the view plus a wide margin, so a glide never shows an undimmed edge.
+  const searchDimRegion = searchHighlight ? visibleCanvasRegion({ ...viewGeometry, margin: 2 }) : null;
   const [overlayCull, setOverlayCull] = useState<OverlayCull | null>(null);
   const overlayInputs: OverlayCullInputs = [overlayActive, overlayNodes, visualScale, selectedNodeId, highlightedNodeIds, overlayOriginX, overlayOriginY, frame.sourceWidth, frame.sourceHeight, viewportSize.width, viewportSize.height];
   const overlayCullFits = overlayCull !== null &&
@@ -1184,6 +1197,18 @@ frame.kind === "overview" && frame.exact ? stableInViewScreens.map((screen) => {
           }) : null
     }</>
   ), [canCompare, changesVisible, frame.exact, frame.kind, frame.sourceX, frame.sourceY, frameStatuses, inverseScale, marquee, marqueePreview, onCompareScreen, onSelectFrame, pickedFrameIds, screens.length, selectedFrameId, selectedScreenIds, stableInViewScreens, visualScale]);
+
+  // Find on the canvas: each match's rect in the zoomed layer's units.
+  const searchRects: Array<{ id: string; rect: ElementRect }> = [];
+  for (const frameId of searchHighlight?.frameIds ?? []) {
+    const screen = frame.kind === "overview" ? screens.find((entry) => entry.id === frameId) : undefined;
+    if (screen) searchRects.push({ id: frameId, rect: { x: screen.sourceX - frame.sourceX, y: screen.sourceY - frame.sourceY, width: screen.sourceWidth, height: screen.sourceHeight } });
+    else if (frame.kind !== "overview" && frameId === frame.id) searchRects.push({ id: frameId, rect: { x: 0, y: 0, width: frame.sourceWidth, height: frame.sourceHeight } });
+  }
+  for (const nodeId of searchHighlight?.nodeIds ?? []) {
+    const rect = elementRectInFrame(overlayNodesById.get(nodeId)?.bounds, frame);
+    if (rect && rect.width > 0 && rect.height > 0) searchRects.push({ id: nodeId, rect });
+  }
 
   const changedRectsLayer = useMemo(() => (
     <>{
@@ -1453,6 +1478,15 @@ visibleOverlayNodes.map((node) => {
           ) : null}
 
           {changedRectsLayer}
+
+          {searchHighlight && searchDimRegion ? (
+            <CanvasSearchDim
+              activeId={searchHighlight.activeId}
+              inverseScale={inverseScale}
+              rects={searchRects}
+              region={searchDimRegion}
+            />
+          ) : null}
 
           {overlayButtonsLayer}
 

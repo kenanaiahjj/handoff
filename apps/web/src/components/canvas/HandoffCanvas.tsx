@@ -10,7 +10,7 @@ import { useConfirm } from "@/src/components/ConfirmDialog";
 import { CommentThread, type PendingCommentPoint } from "../comments/CommentThread";
 import type { CommentIdentity, HandoffComment } from "../comments/CommentPin";
 import { CanvasToolbar, ZoomControls } from "./CanvasToolbar";
-import { CanvasViewport, type CanvasViewportControls } from "./CanvasViewport";
+import { CanvasViewport, type CanvasSearchHighlight, type CanvasViewportControls } from "./CanvasViewport";
 import { InstallAppButton } from "@/src/components/shell/InstallAppButton";
 import { BrandMark } from "@/src/components/shell/BrandMark";
 import { AgentHandoffPanel } from "./AgentHandoffPanel";
@@ -129,12 +129,15 @@ type HandoffCanvasProps = {
   baselineChoice?: { sinceLastVisit: boolean; lastVisitLabel: string; previousLabel: string; onToggle: () => void } | null;
 };
 
+const searchResultLimit = 500;
+
 type CommentPayload = { comments: HandoffComment[] };
 type AnnotationPayload = { annotations: CanvasAnnotationRecord[] };
-type SearchCategory = "All" | "Text" | "Colors" | "Elements";
+type SearchCategory = "All" | "Screens" | "Text" | "Colors" | "Elements";
 type SearchResult = {
   frame: CanvasFrameOption;
-  node: CanvasNodeSummary;
+  /** Null for a screen matched by its name. */
+  node: CanvasNodeSummary | null;
   category: Exclude<SearchCategory, "All">;
   detail: string;
 };
@@ -747,12 +750,18 @@ export function HandoffCanvas({
     const query = searchQuery.trim().toLowerCase();
     if (!query) return [];
     const results: SearchResult[] = [];
+    if (searchCategory === "All" || searchCategory === "Screens") {
+      for (const frame of screens) {
+        if (frame.name.toLowerCase().includes(query)) results.push({ frame, node: null, category: "Screens", detail: "Screen" });
+      }
+    }
+    if (searchCategory === "Screens") return results.slice(0, searchResultLimit);
     for (const frame of screens) {
       for (const node of frame.nodes) {
         const textValue = [node.name, node.typography?.content ?? ""].join(" ");
         const colorValue = [...node.fills, ...node.strokes].map((paint) => paint.color ?? "").concat(node.tokens.map((token) => token.name + " " + JSON.stringify(token.value))).join(" ");
         const elementValue = [node.name, node.type, node.sourceNodeId].join(" ");
-        const candidates: Array<{ category: Exclude<SearchCategory, "All">; value: string; detail: string }> = [
+        const candidates: Array<{ category: Exclude<SearchCategory, "All" | "Screens">; value: string; detail: string }> = [
           { category: "Text", value: textValue, detail: node.typography?.content || node.name },
           { category: "Colors", value: colorValue, detail: colorValue || "No captured color" },
           { category: "Elements", value: elementValue, detail: node.name + " · " + node.type },
@@ -763,8 +772,17 @@ export function HandoffCanvas({
         if (match) results.push({ frame, node, category: match.category, detail: match.detail });
       }
     }
-    return results.slice(0, 80);
+    return results.slice(0, searchResultLimit);
   }, [screens, searchCategory, searchQuery]);
+  const searchHighlight = useMemo<CanvasSearchHighlight | null>(() => {
+    if (!searchOpen || !searchResults.length) return null;
+    const active = searchResults[activeSearchIndex];
+    return {
+      nodeIds: searchResults.flatMap((result) => result.node ? [result.node.sourceNodeId] : []),
+      frameIds: searchResults.flatMap((result) => result.node ? [] : [result.frame.id]),
+      activeId: active ? active.node?.sourceNodeId ?? active.frame.id : null,
+    };
+  }, [activeSearchIndex, searchOpen, searchResults]);
 
   const refreshComments = useCallback(async () => {
     const response = await fetch(commentsEndpoint, { cache: "no-store" });
@@ -837,16 +855,28 @@ export function HandoffCanvas({
     window.dispatchEvent(new Event("handofflocationchange"));
   }, []);
 
+  // Selects a match and zooms to it; the search, its query and the other matches stay as they are.
   const previewSearchResult = useCallback((result: SearchResult) => {
+    const nodeId = result.node?.sourceNodeId ?? null;
     setSelectedFrameId(result.frame.id);
-    setSelectedNodeId(result.node.sourceNodeId);
+    setSelectedNodeId(nodeId);
     setSelectedCommentId(null);
     setPanelMode("inspect");
     setCanvasModeOverride("inspect");
     setHighlightedNodeIds([]);
-    focusScreen(result.frame.id);
-    updateLinkState(result.frame.id, result.node.sourceNodeId);
-  }, [focusScreen, updateLinkState]);
+    setFocusRequest((current) => ({ frameId: result.frame.id, nodeId: nodeId ?? undefined, seq: (current?.seq ?? 0) + 1 }));
+    updateLinkState(result.frame.id, nodeId);
+  }, [updateLinkState]);
+  // Steps to the next (or previous) match, wrapping around, like Figma's find.
+  const stepSearchResult = useCallback((direction: 1 | -1) => {
+    if (!searchResults.length) return;
+    const count = searchResults.length;
+    const nextIndex = activeSearchIndex < 0
+      ? (direction === 1 ? 0 : count - 1)
+      : (activeSearchIndex + direction + count) % count;
+    setActiveSearchIndex(nextIndex);
+    previewSearchResult(searchResults[nextIndex]);
+  }, [activeSearchIndex, previewSearchResult, searchResults]);
 
   const selectSearchResult = useCallback((result: SearchResult) => {
     previewSearchResult(result);
@@ -874,7 +904,7 @@ export function HandoffCanvas({
   }, [screens]);
 
   const copySearchHighlights = useCallback(() => {
-    setHighlightedNodeIds(searchResults.map((result) => result.node.sourceNodeId));
+    setHighlightedNodeIds(searchResults.flatMap((result) => result.node ? [result.node.sourceNodeId] : []));
     if (searchResults[0]) {
       setActiveSearchIndex(0);
       previewSearchResult(searchResults[0]);
@@ -918,25 +948,18 @@ export function HandoffCanvas({
           closeSearchPanel();
           return;
         }
-        if (target?.id === "handoff-search-input" && event.key === "ArrowDown" && searchResults.length) {
-          event.preventDefault();
-          const nextIndex = activeSearchIndex < 0 ? 0 : Math.min(activeSearchIndex + 1, searchResults.length - 1);
-          setActiveSearchIndex(nextIndex);
-          previewSearchResult(searchResults[nextIndex]);
-          return;
-        }
-        if (target?.id === "handoff-search-input" && event.key === "ArrowUp" && searchResults.length) {
-          event.preventDefault();
-          const nextIndex = activeSearchIndex < 0 ? searchResults.length - 1 : Math.max(activeSearchIndex - 1, 0);
-          setActiveSearchIndex(nextIndex);
-          previewSearchResult(searchResults[nextIndex]);
-          return;
-        }
-        if (target?.id === "handoff-search-input" && event.key === "Enter" && searchResults.length) {
-          event.preventDefault();
-          if (event.shiftKey) copySearchHighlights();
-          else selectSearchResult(searchResults[activeSearchIndex] ?? searchResults[0]);
-          return;
+        // ↓ / Enter go to the next match and ↑ / Shift+Enter to the previous one, keeping the search open.
+        // Arrows also work with focus on the canvas; Enter only from the box, so it still presses focused buttons.
+        const inSearchBox = target?.id === "handoff-search-input";
+        if ((inSearchBox || !editing) && searchResults.length && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          const enter = inSearchBox && event.key === "Enter";
+          const forward = event.key === "ArrowDown" || (enter && !event.shiftKey);
+          const backward = event.key === "ArrowUp" || (enter && event.shiftKey);
+          if (forward || backward) {
+            event.preventDefault();
+            stepSearchResult(forward ? 1 : -1);
+            return;
+          }
         }
       }
       if (event.key === "Escape" && target instanceof Element && target.closest("[data-comment-popover]")) {
@@ -1105,7 +1128,7 @@ export function HandoffCanvas({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeSearchIndex, canvasMode, canvasScreens, closeSearchPanel, copySearchHighlights, focusScreen, metadata.canAnnotate, metadata.canComment, previewSearchResult, screens, searchOpen, searchResults, selectSearchResult, viewportControls]);
+  }, [activeSearchIndex, canvasMode, canvasScreens, closeSearchPanel, focusScreen, metadata.canAnnotate, metadata.canComment, screens, searchOpen, searchResults, stepSearchResult, viewportControls]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -2171,7 +2194,7 @@ export function HandoffCanvas({
                     >
                       ← Screens
                     </button>
-                    <span className="font-mono text-[10px] text-foreground-subtle">{searchQuery.trim() ? `${searchResults.length} found` : "Search"}</span>
+                    <span className="font-mono text-[10px] text-foreground-subtle">{searchQuery.trim() ? `${searchResults.length === searchResultLimit ? searchResultLimit + "+" : searchResults.length} found` : "Search"}</span>
                   </div>
                   <input
                     autoFocus
@@ -2180,20 +2203,20 @@ export function HandoffCanvas({
                     aria-autocomplete="list"
                     aria-controls={searchResults.length ? "handoff-search-results" : undefined}
                     aria-expanded={Boolean(searchResults.length)}
-                    aria-label="Search text, colors and elements"
+                    aria-label="Search screens, layers, text and colors"
                     className="h-9 w-full rounded-control border border-border bg-surface-muted px-2.5 text-[12px] text-foreground outline-none placeholder:text-foreground-muted focus:border-border-strong focus:bg-surface-raised focus:ring-2 focus:ring-foreground-subtle/40"
                     id="handoff-search-input"
                     onChange={(event) => {
                       setSearchQuery(event.target.value);
                       setActiveSearchIndex(-1);
                     }}
-                    placeholder="Text, colors, elements"
+                    placeholder="Screens, layers, text, colors"
                     role="combobox"
                     type="search"
                     value={searchQuery}
                   />
                   <div aria-label="Search categories" className="flex gap-1 overflow-x-auto" role="group">
-                    {(["All", "Text", "Colors", "Elements"] as SearchCategory[]).map((category) => (
+                    {(["All", "Screens", "Text", "Colors", "Elements"] as SearchCategory[]).map((category) => (
                       <button
                         aria-pressed={searchCategory === category}
                         className={"shrink-0 rounded-control px-2.5 py-1 text-[11px] " + (searchCategory === category ? "bg-surface-strong text-white" : "text-foreground-muted hover:bg-surface-raised hover:text-white")}
@@ -2218,16 +2241,18 @@ export function HandoffCanvas({
                             aria-selected={index === activeSearchIndex}
                             className={"cursor-pointer rounded-control px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary " + (index === activeSearchIndex ? "bg-surface-strong text-white ring-1 ring-foreground-subtle" : "text-foreground hover:bg-surface-raised")}
                             id={`handoff-search-result-${index}`}
-                            key={result.frame.id + result.node.sourceNodeId + result.category + index}
+                            key={result.frame.id + (result.node?.sourceNodeId ?? "") + result.category + index}
                             onClick={() => {
                               setActiveSearchIndex(index);
-                              selectSearchResult(result);
+                              // On phones the panel covers the canvas, so a pick closes it; elsewhere the search stays.
+                              if (isMobile) selectSearchResult(result);
+                              else previewSearchResult(result);
                             }}
                             onMouseDown={(event) => event.preventDefault()}
                             role="option"
                           >
-                            <span className="block truncate text-[12px]">{result.node.name || result.node.type}</span>
-                            <span className="mt-0.5 block truncate text-[11px] text-foreground-subtle">{result.frame.name} · {result.detail}</span>
+                            <span className="block truncate text-[12px]">{result.node ? result.node.name || result.node.type : result.frame.name}</span>
+                            <span className="mt-0.5 block truncate text-[11px] text-foreground-subtle">{result.node ? `${result.frame.name} · ${result.detail}` : result.detail}</span>
                             <span className="mt-1 block text-[10px] text-foreground-subtle">{result.category}</span>
                           </li>
                         ))}
@@ -2240,12 +2265,12 @@ export function HandoffCanvas({
                   )}
                   {searchResults.length ? (
                     <button className="dial-button mt-2 min-h-8 w-full text-[11px]" onClick={copySearchHighlights} type="button">
-                      Highlight all on the canvas
+                      Keep highlighted after closing
                     </button>
                   ) : null}
                 </div>
                 <footer aria-live="polite" className="shrink-0 border-t border-border px-3 py-2.5 text-[10px] text-foreground-subtle">
-                  {activeSearchIndex >= 0 ? `${activeSearchIndex + 1} of ${searchResults.length} selected · ` : ""}↑ ↓ preview · Enter inspect · Esc screens
+                  {activeSearchIndex >= 0 ? `${activeSearchIndex + 1} of ${searchResults.length} · ` : ""}Enter / ↓ next · ⇧Enter / ↑ previous · Esc close
                 </footer>
               </nav>
             ) : (
@@ -2484,6 +2509,7 @@ export function HandoffCanvas({
           outlinesVisible={outlinesVisible}
           layoutGridsVisible={layoutGridsVisible && hasLayoutGrids}
           highlightedNodeIds={highlightedNodeIds}
+          searchHighlight={searchHighlight}
           changedNodeIds={showChanges ? changedNodeIds : []}
           changesVisible={showChanges}
           viewMemoryKey={`${handoffId}:${metadata.selectedVersionId}:${visualFrame.id}`}
