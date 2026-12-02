@@ -44,11 +44,11 @@ The plugin manifest grants access to the capture routes under `/api/capture-sess
 
 ## Capture a version
 
-1. Sign in to Asbir Handoff and open the project where the snapshot belongs.
-2. Create a Figma capture session. Copy its one-time token before it expires in one hour.
-3. Open the Figma file and page that contain the frames.
-4. Run **Plugins → Development → Asbir Handoff Capture**.
-5. Confirm the Handoff server, then paste the capture token.
+1. Open the Figma file and page that contain the frames.
+2. Run **Plugins → Development → Asbir Handoff Capture**.
+3. Click **Sign in**. The browser opens Asbir Handoff with a short code; check it matches the plugin and click **Allow**. You only do this once per computer. The plugin stays signed in while you use it (it lapses after 180 days without use) and you can sign it out from the plugin or from **Integrations → Figma**.
+4. Pick the project, the handoff (or **New handoff…** with a name), and the version. The plugin suggests the next version number and remembers your last project for each Figma file.
+5. **Fallback:** instead of signing in, open the project in Asbir Handoff, create a Figma capture session, and paste its one-time token under **Use a capture token instead**. A pasted token is used instead of the project picked in the plugin.
 6. Choose selected frames, all top-level frames and components on the current page, or the entire Figma file across all pages.
 7. Capture the canvas and review the overview image, page count, and layer count.
 8. Upload the immutable version. The plugin stages the snapshot JSON and render assets in private Supabase Storage, then sends Handoff a small manifest with the staged paths.
@@ -62,5 +62,6 @@ The plugin requests one-time signed upload tokens for the snapshot and each rend
 - **The plugin cannot reach Handoff:** rebuild with the correct `HANDOFF_PUBLIC_URL`. The hostname must match the Handoff server and use HTTPS outside local development.
 - **The plugin cannot reach Storage:** rebuild with the correct `SUPABASE_URL` and confirm that the generated manifest lists that project’s Storage host.
 - **The token is rejected:** create a new capture session and use its current token.
+- **The plugin says you were signed out:** its sign-in was revoked or lapsed. Click **Sign in** again, or paste a capture token.
 - **No frames are captured:** select at least one supported frame, or switch to the page that contains the frames before choosing the all-frames option.
 - **The image has no layer-level layout values:** use the structured Figma capture; a flat image upload cannot provide exact layer geometry or bound token data.

@@ -114,6 +114,20 @@
       #replacement-validation { min-height: 18px; padding: 8px 11px 0; color: var(--warning); font-size: 12px; }
       .replacement-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 11px 0; }
       .replacement-actions button { flex: 1 1 180px; }
+      .account, .account-fields { display: grid; gap: 12px; }
+      .account-copy { margin: 0; color: var(--foreground-muted); }
+      .sign-in-code { margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-inset); text-align: center; font: 600 20px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .16em; }
+      .account-actions { display: flex; gap: 8px; }
+      .account-actions button { flex: 1 1 0; }
+      .account-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; color: var(--foreground-muted); }
+      .account-line strong { color: var(--foreground); font-weight: 600; overflow-wrap: anywhere; }
+      .link-button { min-height: 28px; padding: 0 6px; background: transparent; color: var(--foreground-subtle); font-weight: 500; }
+      .link-button:hover:not(:disabled) { background: var(--surface-raised); color: var(--foreground); }
+      .optional { color: var(--foreground-subtle); font-weight: 400; }
+      textarea { width: 100%; min-height: 52px; resize: vertical; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; color: var(--foreground); background: var(--surface-inset); font: inherit; }
+      textarea:focus-visible { outline: 2px solid var(--primary-hover); outline-offset: 2px; }
+      .token-fallback summary { cursor: pointer; color: var(--foreground-muted); font-weight: 600; }
+      .token-fallback[open] summary { margin-bottom: 8px; }
       @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
     </style>
   </head>
@@ -132,10 +146,57 @@
         <input id="app-url" type="url" readonly autocomplete="url" spellcheck="false" aria-describedby="app-url-help" />
         <p id="app-url-help" class="hint">The plugin is bound to this server. Rebuild it with HANDOFF_PUBLIC_URL to change the destination.</p>
       </div>
-      <div class="field">
-        <label for="capture-token">One-time capture token</label>
-        <input id="capture-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the token from your Handoff project" />
-      </div>
+      <section id="account" class="account" aria-label="Where this capture goes">
+        <div id="signed-out-view" class="field">
+          <button id="sign-in-button" class="primary" type="button">Sign in to Asbir Handoff</button>
+          <p class="hint">Sign in once, then pick the project here. No token to copy.</p>
+        </div>
+        <div id="signing-in-view" class="field" hidden>
+          <p class="account-copy">Approve the sign-in in your browser. Check it shows this code:</p>
+          <p id="sign-in-code" class="sign-in-code" aria-live="polite"></p>
+          <div class="account-actions">
+            <button id="reopen-sign-in-button" class="secondary" type="button">Open browser again</button>
+            <button id="cancel-sign-in-button" class="secondary" type="button">Cancel</button>
+          </div>
+        </div>
+        <div id="signed-in-view" class="account-fields" hidden>
+          <p class="account-line"><span>Signed in as <strong id="account-name"></strong></span><button id="sign-out-button" class="link-button" type="button">Sign out</button></p>
+          <div id="workspace-field" class="field">
+            <label for="target-workspace">Workspace</label>
+            <select id="target-workspace"></select>
+          </div>
+          <div class="field">
+            <label for="target-project">Project</label>
+            <select id="target-project"></select>
+          </div>
+          <div class="field">
+            <label for="target-handoff">Handoff</label>
+            <select id="target-handoff"></select>
+          </div>
+          <div id="new-handoff-field" class="field" hidden>
+            <label for="new-handoff-name">New handoff name</label>
+            <input id="new-handoff-name" type="text" maxlength="100" autocomplete="off" placeholder="e.g. Checkout flow" />
+          </div>
+          <div class="field">
+            <label for="target-version">Version</label>
+            <input id="target-version" type="text" maxlength="80" autocomplete="off" spellcheck="false" aria-describedby="target-version-help" />
+            <p id="target-version-help" class="hint"></p>
+          </div>
+          <div class="field">
+            <label for="target-release-note">Release note <span class="optional">(optional)</span></label>
+            <textarea id="target-release-note" rows="2" maxlength="4000" placeholder="What changed in this version"></textarea>
+          </div>
+          <p id="targets-message" class="hint" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+      <details id="token-fallback" class="token-fallback" open>
+        <summary>Use a capture token instead</summary>
+        <div class="field">
+          <label for="capture-token">One-time capture token</label>
+          <input id="capture-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the token from your Handoff project" />
+          <p id="token-fallback-hint" class="hint">Create one from a project in Asbir Handoff.</p>
+        </div>
+      </details>
       <div class="field">
         <label for="capture-scope">Capture scope</label>
         <select id="capture-scope">

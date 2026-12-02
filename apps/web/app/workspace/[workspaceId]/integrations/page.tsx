@@ -13,6 +13,7 @@ import { McpTokenManager } from "@/src/components/integrations/McpTokenManager";
 import { CopyPrompt } from "@/src/components/integrations/CopyPrompt";
 import { McpConnectGuide } from "@/src/components/integrations/McpConnectGuide";
 import { McpClientList } from "@/src/components/integrations/McpClientList";
+import { FigmaPluginSignIns } from "@/src/components/integrations/FigmaPluginSignIns";
 import { mcpServerUrl } from "@/src/components/integrations/mcp-configuration";
 import { ViewerPageShell } from "@/src/components/shell/ViewerPageShell";
 import { WorkspaceShell } from "@/src/components/shell/WorkspaceShell";
@@ -254,7 +255,7 @@ export default async function IntegrationsPage({ params, searchParams }: Integra
                   {[
                     ["Unzip the download", "Keep the folder somewhere permanent. Moving it later breaks the plugin."],
                     ["Import it in the Figma desktop app", "Plugins → Development → Import plugin from manifest, then pick manifest.json."],
-                    ["Capture", "Run Asbir Handoff Capture from Plugins → Development, and paste the capture token from a project."],
+                    ["Sign in and capture", "Run Asbir Handoff Capture from Plugins → Development and click Sign in. Approve it in the browser once, then pick a project right in the plugin. Pasting a capture token from a project still works too."],
                   ].map(([title, body], index) => (
                     <li className="flex gap-3 px-4 py-3.5" key={title}>
                       <span className="w-4 shrink-0 text-[13px] tabular-nums text-foreground-subtle">{index + 1}</span>
@@ -266,6 +267,7 @@ export default async function IntegrationsPage({ params, searchParams }: Integra
                   ))}
                 </ol>
                 <p className="mt-4 text-[12px] leading-5 text-foreground-subtle">The download already points at this workspace, so there’s nothing to configure. When the plugin changes, download it again and re-import manifest.json. On a Figma Organization plan, an admin can publish it privately so it installs and updates for everyone.</p>
+                <FigmaPluginSignIns />
               </section>
             ) : null}
 
