@@ -3189,6 +3189,22 @@ button.sidebar-tree-toggle:hover { color: #fff; }
 .dash-row-avatar { box-shadow: 0 0 0 2px #19191b, 0 0 0 3px rgb(255 255 255 / 0.08); }
 .dash-row-arrow { position: absolute; right: 18px; top: 50%; width: 15px; height: 15px; color: var(--foreground-subtle, #888); opacity: 0; transform: translate(-4px, -50%); transition: opacity 160ms ease, transform 200ms ease; }
 .dash-table-row:hover .dash-row-arrow { opacity: 1; transform: translate(0, -50%); color: var(--foreground, #fff); }
+/* Projects as a list: the handoffs table's look, with people and actions columns. */
+.project-list .dash-table-head, .project-list .dash-table-row { grid-template-columns: minmax(0, 1fr) 140px 110px 72px; padding-right: 12px; }
+@media (max-width: 767px) { .project-list .dash-table-head, .project-list .dash-table-row { grid-template-columns: minmax(0, 1fr) 90px 72px; } }
+@media (max-width: 639px) { .project-list .dash-table-head, .project-list .dash-table-row { grid-template-columns: minmax(0, 1fr) 72px; } }
+.project-list .folder-chip { height: 22px; padding: 0 9px; font-size: 11px; }
+.project-row-faces { display: flex; }
+.project-row-faces > * + * { margin-left: -7px; }
+.project-row-actions { position: relative; z-index: 2; display: flex; justify-content: flex-end; align-items: center; opacity: 0; transition: opacity 140ms ease; }
+.dash-table-row:hover .project-row-actions, .dash-table-row:focus-within .project-row-actions, .project-row-actions:has([aria-expanded="true"]) { opacity: 1; }
+@media (hover: none) { .project-row-actions { opacity: 1; } }
+.view-switch { display: inline-flex; gap: 2px; border-radius: 9px; background: rgb(255 255 255 / 0.03); padding: 2px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); }
+.view-switch button { display: grid; width: 28px; height: 26px; place-items: center; border-radius: 7px; color: var(--foreground-subtle, #888); transition: background-color 140ms ease, color 140ms ease; }
+.view-switch button svg { width: 15px; height: 15px; }
+.view-switch button:hover { color: var(--foreground, #fff); }
+.view-switch button[aria-checked="true"] { background: rgb(255 255 255 / 0.1); color: var(--foreground, #fff); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08); }
+.view-switch button:focus-visible { outline: 2px solid var(--primary, #ff8a3d); outline-offset: 1px; }
 .dash-project-pill {
   position: relative;
   z-index: 1;

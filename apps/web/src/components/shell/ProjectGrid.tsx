@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, useSyncExternalStore, type ReactNode } from "react";
 
 export type ProjectGridItem = {
   id: string;
@@ -11,17 +11,65 @@ export type ProjectGridItem = {
   /** Position among pinned projects, or -1. Pinned projects always come first. */
   pinOrder: number;
   card: ReactNode;
+  /** The same project as a row of the list view. */
+  row: ReactNode;
 };
 
 type Sort = "updated" | "name" | "created";
 const sortLabels: Record<Sort, string> = { updated: "Recently updated", name: "Name", created: "Newest" };
 
+type View = "folders" | "list";
+const viewKey = "asbir-projects-view";
+const viewListeners = new Set<() => void>();
+
+/** Folders or list, remembered in this browser. Storage can be blocked; then it just doesn't stick. */
+function readView(): View {
+  try {
+    return window.localStorage.getItem(viewKey) === "list" ? "list" : "folders";
+  } catch {
+    return "folders";
+  }
+}
+function writeView(view: View) {
+  try {
+    window.localStorage.setItem(viewKey, view);
+  } catch {
+    // Private windows and blocked storage: the choice lasts until the page reloads.
+  }
+  viewListeners.forEach((listener) => listener());
+}
+function subscribeView(listener: () => void) {
+  viewListeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    viewListeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
+function ViewSwitch({ view }: { view: View }) {
+  const options: Array<{ value: View; label: string; icon: ReactNode }> = [
+    { value: "folders", label: "Folders", icon: <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.4" viewBox="0 0 16 16"><rect height="4.8" rx="1.2" width="4.8" x="2.5" y="2.5" /><rect height="4.8" rx="1.2" width="4.8" x="8.7" y="2.5" /><rect height="4.8" rx="1.2" width="4.8" x="2.5" y="8.7" /><rect height="4.8" rx="1.2" width="4.8" x="8.7" y="8.7" /></svg> },
+    { value: "list", label: "List", icon: <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.4" viewBox="0 0 16 16"><path d="M5.5 4h8M5.5 8h8M5.5 12h8" /><circle cx="2.8" cy="4" fill="currentColor" r=".7" stroke="none" /><circle cx="2.8" cy="8" fill="currentColor" r=".7" stroke="none" /><circle cx="2.8" cy="12" fill="currentColor" r=".7" stroke="none" /></svg> },
+  ];
+  return (
+    <div aria-label="Show projects as" className="view-switch" role="radiogroup">
+      {options.map((option) => (
+        <button aria-checked={view === option.value} aria-label={option.label} key={option.value} onClick={() => writeView(option.value)} role="radio" title={option.label} type="button">
+          {option.icon}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
- * The project cards with a search box and a sort menu. Search and sort only show once there are enough
- * projects to need them; pinned projects stay first whatever the sort.
+ * The projects as folders or a list, with a search box and a sort menu. Search and sort only show once
+ * there are enough projects to need them; pinned projects stay first whatever the sort or view.
  */
-export function ProjectGrid({ items, trailing }: { items: ProjectGridItem[]; trailing?: ReactNode }) {
+export function ProjectGrid({ items, trailing, trailingRow }: { items: ProjectGridItem[]; trailing?: ReactNode; trailingRow?: ReactNode }) {
   const [query, setQuery] = useState("");
+  const view = useSyncExternalStore(subscribeView, readView, () => "folders" as View);
   const [sort, setSort] = useState<Sort>("updated");
   const showTools = items.length >= 4;
   const needle = query.trim().toLowerCase();
@@ -40,8 +88,8 @@ export function ProjectGrid({ items, trailing }: { items: ProjectGridItem[]; tra
 
   return (
     <>
-      {showTools ? (
-        <div className="mb-3 flex items-center gap-2">
+      <div className="mb-3 flex items-center gap-2">
+        {showTools ? (
           <label className="relative min-w-0 flex-1 sm:max-w-[260px]">
             <span className="sr-only">Search projects</span>
             <svg aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-foreground-subtle" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.25" /><path d="m10.25 10.25 3 3" /></svg>
@@ -53,6 +101,8 @@ export function ProjectGrid({ items, trailing }: { items: ProjectGridItem[]; tra
               value={query}
             />
           </label>
+        ) : null}
+        {showTools ? (
           <label className="ml-auto flex items-center gap-1.5 text-[12px] text-foreground-subtle">
             <span className="max-sm:sr-only">Sort</span>
             <select
@@ -63,13 +113,27 @@ export function ProjectGrid({ items, trailing }: { items: ProjectGridItem[]; tra
               {(Object.keys(sortLabels) as Sort[]).map((key) => <option key={key} value={key}>{sortLabels[key]}</option>)}
             </select>
           </label>
-        </div>
-      ) : null}
+        ) : null}
+        <span className={showTools ? "" : "ml-auto"}><ViewSwitch view={view} /></span>
+      </div>
       {shown.length || !needle ? (
-        <ul className="folder-grid">
-          {shown.map((item) => <li key={item.id}>{item.card}</li>)}
-          {needle ? null : trailing}
-        </ul>
+        view === "list" ? (
+          <div aria-label="Projects" className="dash-table project-list" role="table">
+            <div className="dash-table-head" role="row">
+              <span role="columnheader">Project</span>
+              <span className="max-md:hidden" role="columnheader">People</span>
+              <span className="max-sm:hidden" role="columnheader">Updated</span>
+              <span role="columnheader"><span className="sr-only">Actions</span></span>
+            </div>
+            {shown.map((item) => <Fragment key={item.id}>{item.row}</Fragment>)}
+            {needle ? null : trailingRow}
+          </div>
+        ) : (
+          <ul className="folder-grid">
+            {shown.map((item) => <li key={item.id}>{item.card}</li>)}
+            {needle ? null : trailing}
+          </ul>
+        )
       ) : (
         <p className="workspace-empty-state py-7 text-[12px]">No projects match “{query.trim()}”.</p>
       )}

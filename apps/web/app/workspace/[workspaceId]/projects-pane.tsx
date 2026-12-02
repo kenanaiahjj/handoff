@@ -3,6 +3,7 @@ import { ProjectActions } from "@/src/components/shell/ProjectActions";
 import { CreateProjectForm } from "../workspace-actions";
 import { NewVersionBadge } from "@/src/components/shell/NewVersionBadge";
 import { ProjectFolder } from "@/src/components/shell/ProjectFolder";
+import { ProjectRow } from "@/src/components/shell/ProjectRow";
 import { folderThemeFor, isFolderTheme } from "@/src/components/shell/folder-theme";
 import { ProjectPinButton } from "@/src/components/shell/ProjectPinButton";
 import { PanelDialog } from "@/src/components/shell/PanelDialog";
@@ -83,36 +84,48 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
       )}
       <ProjectGrid
         items={projects.map((project) => {
+          const folder = {
+            actions: <>
+              <ProjectPinButton pinned={pinned.has(project.id)} projectId={project.id} projectName={project.name} />
+              {canManage ? <ProjectActions afterDeleteHref={`/workspace`} autoColor={folderThemeFor(project.id, null, project.handoffCount === 0, logoThemes[project.id])} folderColor={isFolderTheme(project.folderColor) ? project.folderColor : null} handoffCount={project.handoffCount} projectId={project.id} projectName={project.name} workspaceId={workspaceId} /> : null}
+            </>,
+            badge: newCounts[project.id] ? <NewVersionBadge label={newCounts[project.id] === 1 ? "1 new version" : `${newCounts[project.id]} new versions`} /> : null,
+            contributors: contributors.get(project.id) ?? [],
+            href: `/projects/${slugs.get(project.id) ?? project.id}`,
+            meta: `${project.handoffCount} ${project.handoffCount === 1 ? "handoff" : "handoffs"} · ${project.versionCount} ${project.versionCount === 1 ? "version" : "versions"}`,
+            name: project.name,
+            theme: folderThemeFor(project.id, project.folderColor, project.handoffCount === 0, logoThemes[project.id]),
+            logo: iconVersions[project.id] ? `/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(project.id)}/icon?v=${iconVersions[project.id]}` : null,
+            updatedAt: project.updatedAt ?? null,
+          };
           return {
             id: project.id,
             name: project.name,
             createdAt: project.createdAt,
             updatedAt: project.updatedAt ?? null,
             pinOrder: pinnedIds.indexOf(project.id),
-            card: (
-              <ProjectFolder
-                actions={<>
-                  <ProjectPinButton pinned={pinned.has(project.id)} projectId={project.id} projectName={project.name} />
-                  {canManage ? <ProjectActions afterDeleteHref={`/workspace`} autoColor={folderThemeFor(project.id, null, project.handoffCount === 0, logoThemes[project.id])} folderColor={isFolderTheme(project.folderColor) ? project.folderColor : null} handoffCount={project.handoffCount} projectId={project.id} projectName={project.name} workspaceId={workspaceId} /> : null}
-                </>}
-                badge={newCounts[project.id] ? <NewVersionBadge label={newCounts[project.id] === 1 ? "1 new version" : `${newCounts[project.id]} new versions`} /> : null}
-                contributors={contributors.get(project.id) ?? []}
-                href={`/projects/${slugs.get(project.id) ?? project.id}`}
-                meta={`${project.handoffCount} ${project.handoffCount === 1 ? "handoff" : "handoffs"} · ${project.versionCount} ${project.versionCount === 1 ? "version" : "versions"}`}
-                name={project.name}
-                theme={folderThemeFor(project.id, project.folderColor, project.handoffCount === 0, logoThemes[project.id])}
-                logo={iconVersions[project.id] ? `/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(project.id)}/icon?v=${iconVersions[project.id]}` : null}
-                updatedAt={project.updatedAt ?? null}
-              />
-            ),
+            card: <ProjectFolder {...folder} />,
+            row: <ProjectRow {...folder} />,
           };
         })}
-        trailing={<li><ProjectFolder chip={<span className="folder-chip" data-tone="sample">Sample</span>} contributors={[]} href="/playground" meta="Sample app · try Compare and Inspect" name="Playground" theme="graphite" updatedAt={null} /></li>}
+        trailing={<li><ProjectFolder {...playground} /></li>}
+        trailingRow={<ProjectRow {...playground} />}
       />
       {after}
     </section>
   );
 }
+
+/** The shared sample project, shown last in both views. */
+const playground = {
+  chip: <span className="folder-chip" data-tone="sample">Sample</span>,
+  contributors: [],
+  href: "/playground",
+  meta: "Sample app · try Compare and Inspect",
+  name: "Playground",
+  theme: "graphite" as const,
+  updatedAt: null,
+};
 
 /**
  * A new workspace's first view: the three steps from nothing to a reviewable handoff, with the first
