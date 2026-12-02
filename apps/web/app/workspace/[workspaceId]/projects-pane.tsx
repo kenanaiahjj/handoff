@@ -3,7 +3,7 @@ import { ProjectActions } from "@/src/components/shell/ProjectActions";
 import { CreateProjectForm } from "../workspace-actions";
 import { NewVersionBadge } from "@/src/components/shell/NewVersionBadge";
 import { ProjectFolder } from "@/src/components/shell/ProjectFolder";
-import { folderThemeFor } from "@/src/components/shell/folder-theme";
+import { folderThemeFor, folderVariantFor } from "@/src/components/shell/folder-theme";
 import { ProjectPinButton } from "@/src/components/shell/ProjectPinButton";
 import { PanelDialog } from "@/src/components/shell/PanelDialog";
 import { ProjectGrid } from "@/src/components/shell/ProjectGrid";
@@ -16,9 +16,11 @@ export type ProjectCard = {
   versionCount: number;
   /** Newest version in any of its handoffs. */
   updatedAt?: string | null;
+  /** The folder colour someone picked, if any. */
+  folderColor?: string | null;
 };
 
-export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true, newCounts = {}, pinnedIds = [], previews = new Map(), slugs = new Map(), pageTitle = false, actions = null, notice = null, lead = null, after = null, contributors = new Map() }: {
+export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true, newCounts = {}, iconVersions = {}, pinnedIds = [], previews = new Map(), slugs = new Map(), pageTitle = false, actions = null, notice = null, lead = null, after = null, contributors = new Map() }: {
   workspaceId: string;
   projects: ProjectCard[];
   canManage?: boolean;
@@ -89,14 +91,16 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
               <ProjectFolder
                 actions={<>
                   <ProjectPinButton pinned={pinned.has(project.id)} projectId={project.id} projectName={project.name} />
-                  {canManage ? <ProjectActions afterDeleteHref={`/workspace`} handoffCount={project.handoffCount} projectId={project.id} projectName={project.name} workspaceId={workspaceId} /> : null}
+                  {canManage ? <ProjectActions afterDeleteHref={`/workspace`} folderColor={folderThemeFor(project.id, project.folderColor)} handoffCount={project.handoffCount} projectId={project.id} projectName={project.name} workspaceId={workspaceId} /> : null}
                 </>}
                 badge={newCounts[project.id] ? <NewVersionBadge label={newCounts[project.id] === 1 ? "1 new version" : `${newCounts[project.id]} new versions`} /> : null}
                 contributors={contributors.get(project.id) ?? []}
                 href={`/projects/${slugs.get(project.id) ?? project.id}`}
                 meta={`${project.handoffCount} ${project.handoffCount === 1 ? "handoff" : "handoffs"} · ${project.versionCount} ${project.versionCount === 1 ? "version" : "versions"}`}
                 name={project.name}
-                theme={folderThemeFor(project.id)}
+                theme={folderThemeFor(project.id, project.folderColor)}
+                variant={folderVariantFor(project.id)}
+                logo={iconVersions[project.id] ? `/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(project.id)}/icon?v=${iconVersions[project.id]}` : null}
                 updatedAt={project.updatedAt ?? null}
               />
             ),

@@ -5,6 +5,7 @@ export type DashboardHandoff = {
   handoffName: string;
   projectId: string;
   projectName: string;
+  projectColor: string | null;
   versionLabel: string;
   versionCount: number;
   updatedAt: string;
@@ -16,7 +17,7 @@ export type DashboardHandoff = {
 export async function listDashboardHandoffs(workspaceId: string, limit = 8): Promise<DashboardHandoff[]> {
   return (await getDatabase()
     .prepare(
-      `SELECT handoff.id AS handoffId, handoff.name AS handoffName, project.id AS projectId, project.name AS projectName,
+      `SELECT handoff.id AS handoffId, handoff.name AS handoffName, project.id AS projectId, project.name AS projectName, project.folder_color AS projectColor,
               latest.version_label AS versionLabel, counts.versionCount, latest.created_at AS updatedAt,
               "user".name AS addedByName, "user".image AS addedByImage
        FROM handoff

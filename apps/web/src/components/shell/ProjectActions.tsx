@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState, useTransition } from "react";
 import { useConfirm } from "@/src/components/ConfirmDialog";
+import { type FolderTheme, folderThemeLabel, folderThemes } from "./folder-theme";
 
 type ProjectActionsProps = {
   workspaceId: string;
@@ -12,10 +13,12 @@ type ProjectActionsProps = {
   /** Where to go after deleting when the project's own page is open. */
   afterDeleteHref: string;
   align?: "start" | "end";
+  /** The folder's current colour; the menu then offers the others. */
+  folderColor?: FolderTheme;
 };
 
-/** Owners and designers: a "…" menu to rename or delete a project. */
-export function ProjectActions({ workspaceId, projectId, projectName, handoffCount, afterDeleteHref, align = "end" }: ProjectActionsProps) {
+/** Owners and designers: a "…" menu to recolour, rename or delete a project. */
+export function ProjectActions({ workspaceId, projectId, projectName, handoffCount, afterDeleteHref, align = "end", folderColor }: ProjectActionsProps) {
   const router = useRouter();
   const { confirm, dialog } = useConfirm();
   const [open, setOpen] = useState(false);
@@ -23,6 +26,7 @@ export function ProjectActions({ workspaceId, projectId, projectName, handoffCou
   const [name, setName] = useState(projectName);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [color, setColor] = useState(folderColor);
   const [refreshing, startRefresh] = useTransition();
   const menuRef = useRef<HTMLDivElement>(null);
   const renameRef = useRef<HTMLDialogElement>(null);
@@ -68,6 +72,22 @@ export function ProjectActions({ workspaceId, projectId, projectName, handoffCou
     }
   }
 
+  async function recolor(next: FolderTheme) {
+    if (next === color) return;
+    const previous = color;
+    setColor(next);
+    setError("");
+    try {
+      const response = await fetch(endpoint, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ folderColor: next }) });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? "Could not change the folder colour.");
+      startRefresh(() => router.refresh());
+    } catch (cause) {
+      setColor(previous);
+      setError(cause instanceof Error ? cause.message : "Could not change the folder colour.");
+    }
+  }
+
   async function remove() {
     setOpen(false);
     const confirmed = await confirm({
@@ -105,7 +125,7 @@ export function ProjectActions({ workspaceId, projectId, projectName, handoffCou
         className="grid size-8 place-items-center rounded-control text-foreground-subtle transition-colors hover:bg-white/[0.07] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
         disabled={pending}
         onClick={() => setOpen((value) => !value)}
-        title="Rename or delete"
+        title={folderColor ? "Colour, rename or delete" : "Rename or delete"}
         type="button"
       >
         {pending ? (
@@ -115,7 +135,27 @@ export function ProjectActions({ workspaceId, projectId, projectName, handoffCou
         )}
       </button>
       {open ? (
-        <div className={"dial-popover absolute top-9 z-30 w-44 p-1 " + (align === "end" ? "right-0" : "left-0")} role="menu">
+        <div className={"dial-popover absolute top-9 z-30 p-1 " + (folderColor ? "w-[212px] " : "w-44 ") + (align === "end" ? "right-0" : "left-0")} role="menu">
+          {folderColor ? (
+            <div className="folder-colors" role="group" aria-label="Folder colour">
+              <p className="folder-colors-label">Folder colour</p>
+              <div className="folder-colors-grid">
+                {folderThemes.map((theme) => (
+                  <button
+                    aria-checked={theme === color}
+                    aria-label={folderThemeLabel[theme]}
+                    className="folder-color-swatch"
+                    data-theme={theme}
+                    key={theme}
+                    onClick={() => void recolor(theme)}
+                    role="menuitemradio"
+                    title={folderThemeLabel[theme]}
+                    type="button"
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
           <button className="flex h-8 w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[12px] text-foreground hover:bg-white/[0.07]" onClick={() => { setOpen(false); setName(projectName); setError(""); setRenaming(true); }} role="menuitem" type="button">
             <svg aria-hidden="true" className="size-3.5 text-foreground-subtle" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.4" viewBox="0 0 16 16"><path d="M10 3.5 12.5 6M3 13l.8-3L10.5 3.3a1.2 1.2 0 0 1 1.7 0l.5.5a1.2 1.2 0 0 1 0 1.7L6 12.2Z" /></svg>
             Rename

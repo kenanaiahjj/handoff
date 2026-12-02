@@ -38,7 +38,7 @@ export function RecentHandoffsTable({ handoffs, hrefFor, projectHref, updatedIds
           {handoffs.map((handoff) => (
             <div className="dash-table-row" key={handoff.handoffId} role="row">
               <span className="flex min-w-0 items-center gap-3" role="cell">
-                <HandoffGlyph color={folderSwatch[folderThemeFor(handoff.projectId)]} />
+                <HandoffGlyph color={folderSwatch[folderThemeFor(handoff.projectId, handoff.projectColor)]} />
                 <span className="min-w-0">
                   <span className="flex min-w-0 items-center gap-2">
                     <Link className="dash-row-link truncate" href={hrefFor(handoff)}>{handoff.handoffName}</Link>
@@ -48,7 +48,7 @@ export function RecentHandoffsTable({ handoffs, hrefFor, projectHref, updatedIds
                 </span>
               </span>
               <span className="min-w-0 max-md:hidden" role="cell">
-                <Link className="dash-project-pill" href={projectHref(handoff.projectId)} style={{ ["--folder" as string]: folderSwatch[folderThemeFor(handoff.projectId)] }}>
+                <Link className="dash-project-pill" href={projectHref(handoff.projectId)} style={{ ["--folder" as string]: folderSwatch[folderThemeFor(handoff.projectId, handoff.projectColor)] }}>
                   <i aria-hidden="true" /><span className="truncate">{handoff.projectName}</span>
                 </Link>
               </span>

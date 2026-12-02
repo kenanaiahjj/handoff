@@ -1,24 +1,35 @@
 import { z } from "zod";
-import { deleteProject, renameProject } from "@/src/server/repositories/projects";
+import { deleteProject, renameProject, setProjectFolderColor } from "@/src/server/repositories/projects";
 import { objectStore } from "@/src/server/storage/supabase-object-store";
 import { isUniqueConstraintViolation } from "@/src/server/db";
+import { folderThemes } from "@/src/components/shell/folder-theme";
 import { managerRoles, requireWorkspaceRole, WorkspaceAccessError } from "@/src/server/workspace-access";
 
 type ProjectRoute = { params: Promise<{ workspaceId: string; projectId: string }> };
 
 const renameSchema = z.object({ name: z.string().trim().min(1).max(80) });
+const colorSchema = z.object({ folderColor: z.enum(folderThemes) });
 
 function accessError(error: unknown) {
   if (error instanceof WorkspaceAccessError) return Response.json({ error: error.message }, { status: error.status });
   throw error;
 }
 
-/** Owners and designers rename a project. */
+/** Owners and designers rename a project or change its folder colour. */
 export async function PATCH(request: Request, context: ProjectRoute) {
   const { workspaceId, projectId } = await context.params;
   try {
     await requireWorkspaceRole(request, workspaceId, managerRoles);
-    const parsed = renameSchema.safeParse(await request.json().catch(() => null));
+    const body = await request.json().catch(() => null);
+    if (body && typeof body === "object" && "folderColor" in body) {
+      const color = colorSchema.safeParse(body);
+      if (!color.success) return Response.json({ error: "Pick one of the folder colours." }, { status: 400 });
+      if (!(await setProjectFolderColor({ workspaceId, projectId, folderColor: color.data.folderColor }))) {
+        return Response.json({ error: "Project not found." }, { status: 404 });
+      }
+      return Response.json({ folderColor: color.data.folderColor });
+    }
+    const parsed = renameSchema.safeParse(body);
     if (!parsed.success) return Response.json({ error: "Enter a project name between 1 and 80 characters." }, { status: 400 });
     if (!(await renameProject({ workspaceId, projectId, name: parsed.data.name }))) {
       return Response.json({ error: "Project not found." }, { status: 404 });

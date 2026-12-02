@@ -8,6 +8,8 @@ export type SidebarTreeProject = {
   label: string;
   href: string;
   color: string;
+  /** The project's uploaded logo, shown instead of the folder. */
+  logo?: string | null;
   count: number;
   active?: boolean;
   children: Array<{ id: string; label: string; href: string; count: number; active?: boolean }>;
@@ -65,7 +67,10 @@ export function SidebarProjectTree({ projects, showChildren }: { projects: Sideb
                 </button>
               ) : <span aria-hidden="true" className="sidebar-tree-toggle" />}
               <Link aria-current={project.active ? "page" : undefined} className="sidebar-tree-link" href={project.href}>
-                <FolderGlyph color={project.color} open={expanded} />
+                {project.logo ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- a small authenticated icon served by our own API
+                  <img alt="" className="sidebar-tree-logo" src={project.logo} />
+                ) : <FolderGlyph color={project.color} open={expanded} />}
                 <span className="min-w-0 flex-1 truncate">{project.label}</span>
                 {project.count ? <span className="sidebar-tree-count">{project.count}</span> : null}
               </Link>

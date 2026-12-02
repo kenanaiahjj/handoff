@@ -34,7 +34,7 @@ export async function createProject(input: {
 export async function listProjects(workspaceId: string) {
   return (await getDatabase()
     .prepare(
-      `SELECT project.id, project.name, project.created_at AS createdAt,
+      `SELECT project.id, project.name, project.created_at AS createdAt, project.folder_color AS folderColor,
               COUNT(DISTINCT handoff.id) AS handoffCount,
               COUNT(handoff_version.id) AS versionCount,
               MAX(handoff_version.created_at) AS updatedAt
@@ -145,6 +145,14 @@ export async function renameProject(input: { workspaceId: string; projectId: str
   const result = (await getDatabase()
     .prepare("UPDATE project SET name = ? WHERE id = ? AND workspace_id = ?")
     .run(input.name.trim(), input.projectId, input.workspaceId));
+  return result.changes > 0;
+}
+
+/** Sets the folder colour everyone in the workspace sees for this project. */
+export async function setProjectFolderColor(input: { workspaceId: string; projectId: string; folderColor: string }) {
+  const result = (await getDatabase()
+    .prepare("UPDATE project SET folder_color = ? WHERE id = ? AND workspace_id = ?")
+    .run(input.folderColor, input.projectId, input.workspaceId));
   return result.changes > 0;
 }
 
