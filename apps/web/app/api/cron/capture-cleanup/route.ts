@@ -1,4 +1,5 @@
 import { cleanupCaptureUploads } from "@/src/server/services/capture-cleanup";
+import { deleteStaleConnectRequests } from "@/src/server/repositories/figma-plugin-connections";
 
 export const maxDuration = 300;
 
@@ -11,5 +12,7 @@ export async function GET(request: Request) {
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return Response.json({ error: "Not allowed." }, { status: 401 });
   }
-  return Response.json(await cleanupCaptureUploads());
+  const result = await cleanupCaptureUploads();
+  const staleSignIns = await deleteStaleConnectRequests().catch(() => 0);
+  return Response.json({ ...result, staleSignIns });
 }

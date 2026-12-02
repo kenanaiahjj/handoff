@@ -65,7 +65,9 @@ The Next.js app lives in `apps/web`. Shared handoff data contracts and source in
 
 Build the plugin for the embedded local app with `npm run plugin:build:local`, then import its manifest using the [Figma capture setup guide](docs/figma-plugin.md). For local Supabase or a hosted handoff, set `HANDOFF_PUBLIC_URL`, `SUPABASE_URL`, and optionally `SUPABASE_STORAGE_URL` before building.
 
-In Asbir Handoff, open a project and create a Figma capture session. The app shows a one-time token that expires after one hour, giving large captures time to finish before upload. Open the plugin, confirm its Handoff server, paste the token, and choose selected artboards, the current page, or the entire Figma file across all pages. Review its overview image and upload the frozen version.
+Open the plugin and click **Sign in**. It opens Asbir Handoff in the browser with a short code to match; click Allow once and the plugin stays signed in on that computer. Pick the project, handoff and version in the plugin, choose selected artboards, the current page, or the entire Figma file across all pages, review the overview image, and upload the frozen version. Signed-in plugins are listed, and can be signed out, under Integrations → Figma.
+
+The one-time token still works as a fallback: in Asbir Handoff, open a project and create a Figma capture session. The app shows a token that expires after one hour, giving large captures time to finish before upload. Paste it under **Use a capture token instead** in the plugin; a pasted token is used instead of the project picked above.
 
 The plugin stores the canvas overview, a PNG for each captured artboard, layer geometry, Figma auto-layout padding and gaps, paint details, style references, and only variables that are bound to captured layers. Figma does not define CSS margins, so Handoff labels distances measured from the immediate parent bounds as measured margins. See [the snapshot package and Figma capture guide](docs/figma-capture.md) for the import format and source limits. Direct Paper MCP capture is deferred; structured package upload remains source-agnostic.
 

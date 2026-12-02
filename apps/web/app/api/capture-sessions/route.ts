@@ -1,7 +1,5 @@
 import { z } from "zod";
-import { createCaptureSession } from "@/src/server/repositories/capture-sessions";
-import { getHandoff } from "@/src/server/repositories/handoffs";
-import { getDatabase } from "@/src/server/db";
+import { CaptureSessionInputError, startCaptureSessionFor } from "@/src/server/services/figma-plugin";
 import { managerRoles, requireWorkspaceRole, WorkspaceAccessError } from "@/src/server/workspace-access";
 
 const sessionSchema = z.object({
@@ -14,36 +12,19 @@ const sessionSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  let access: Awaited<ReturnType<typeof requireWorkspaceRole>>;
   let body: unknown;
   try { body = await request.json(); }
   catch { return Response.json({ error: "Enter the handoff and version details." }, { status: 400 }); }
   const parsed = sessionSchema.safeParse(body);
   if (!parsed.success) return Response.json({ error: "Check the handoff name, version, and project." }, { status: 400 });
   try {
-    access = await requireWorkspaceRole(request, parsed.data.workspaceId, managerRoles);
-    const project = (await getDatabase()
-      .prepare("SELECT 1 FROM project WHERE id = ? AND workspace_id = ?")
-      .get(parsed.data.projectId, parsed.data.workspaceId));
-    if (!project) return Response.json({ error: "Project not found." }, { status: 404 });
-    const handoffId = parsed.data.handoffId ?? null;
-    if (handoffId && !(await getHandoff({ workspaceId: parsed.data.workspaceId, projectId: parsed.data.projectId, handoffId }))) {
-      return Response.json({ error: "Handoff not found in this project." }, { status: 404 });
-    }
-    const handoffName = handoffId ? null : parsed.data.handoffName?.trim() || null;
-    if (!handoffId && !handoffName) return Response.json({ error: "Enter a handoff name for the first capture." }, { status: 400 });
-    const session = (await createCaptureSession({
-      workspaceId: parsed.data.workspaceId,
-      projectId: parsed.data.projectId,
-      handoffId,
-      handoffName,
-      versionLabel: parsed.data.versionLabel,
-      releaseNote: parsed.data.releaseNote ?? null,
-      createdBy: access.userId,
-    }));
+    const access = await requireWorkspaceRole(request, parsed.data.workspaceId, managerRoles);
+    const session = await startCaptureSessionFor({ ...parsed.data, userId: access.userId });
     return Response.json(session, { status: 201 });
   } catch (error) {
-    if (error instanceof WorkspaceAccessError) return Response.json({ error: error.message }, { status: error.status });
+    if (error instanceof WorkspaceAccessError || error instanceof CaptureSessionInputError) {
+      return Response.json({ error: error.message }, { status: error.status });
+    }
     throw error;
   }
 }

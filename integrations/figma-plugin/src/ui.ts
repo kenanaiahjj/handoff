@@ -1,4 +1,19 @@
 import { isPluginOutdated, pluginVersionUrl } from "./plugin-version";
+import {
+  connectPageUrl,
+  loadCaptureTargets,
+  newHandoffValue,
+  PluginSignedOutError,
+  pollSignIn,
+  resolveDestination,
+  signOutPlugin,
+  startCaptureSession,
+  startSignIn,
+  type CaptureDestination,
+  type CaptureTargetWorkspace,
+  type PluginAccount,
+  type SignInRequest,
+} from "./plugin-account";
 import { retainPendingUploadForToken } from "./pending-upload.ts";
 import {
   createSnapshotEnvelope,
@@ -208,7 +223,7 @@ function updateReplacementActions() {
  */
 function refreshPrimaryAction() {
   const ready = Boolean(currentCapture && overviewBytes);
-  const hasToken = Boolean(tokenInput.value.trim());
+  const hasToken = Boolean(tokenInput.value.trim()) || !signedInDestinationProblem();
   uploadButton.disabled = busy || !ready || !hasToken;
   uploadButton.className = ready && hasToken ? "primary" : "secondary";
   captureButton.className = ready ? "secondary" : "primary";
@@ -219,7 +234,7 @@ function refreshPrimaryAction() {
     : fullCapture?.captureAllTopLevel ? `Merge ${screens} into Handoff` : `Upload ${screens} to Handoff`;
   uploadHint.textContent = busy || uploadButton.hidden || !result.hidden ? ""
     : !ready ? (fullCapture ? "Select at least one frame above." : "Capture the canvas first, then upload it here.")
-      : !hasToken ? "Paste the capture token above to upload."
+      : !hasToken ? (account ? signedInDestinationProblem() ?? "" : "Sign in above, or paste a capture token, to upload.")
         : `${navigator.platform.includes("Mac") ? "⌘" : "Ctrl"}+Enter also uploads.`;
 }
 
@@ -1102,6 +1117,8 @@ async function finishUpload(frameMatches: FrameReplacementMatch[]) {
     resultVersionId.textContent = body.versionId ?? "Not returned";
     result.hidden = false;
     tokenInput.value = "";
+    signedInSessionToken = null;
+    if (account) void refreshTargetsAfterUpload(body.handoffId ?? null);
     uploadProgress.hidden = true;
     setStatus(fallbackUsed
       ? "Snapshot imported with PNG renders and structured layer data. Rejected SVG assets were omitted; see capture warnings in the snapshot."
@@ -1205,10 +1222,11 @@ async function continueAfterPreview() {
 
 async function uploadCapture() {
   if (!currentCapture || !overviewBytes) return;
+  if (!tokenInput.value.trim() && account && !(await prepareSignedInCaptureToken())) return;
   const token = tokenInput.value.trim();
   const rawUrl = appUrlInput.value.trim();
   if (!token) {
-    setStatus("Paste the one-time capture token from Asbir Handoff.", "error");
+    setStatus("Sign in above, or paste the one-time capture token from Asbir Handoff.", "error");
     tokenInput.focus();
     return;
   }
@@ -1424,6 +1442,16 @@ confirmPageChoiceButton.addEventListener("click", () => {
 window.onmessage = (event: MessageEvent) => {
   const message = (event.data as { pluginMessage?: unknown } | undefined)?.pluginMessage;
   if (!message || typeof message !== "object") return;
+  if ((message as { type?: unknown }).type === "account-loaded") {
+    const loaded = message as { account: PluginAccount | null; destination: Partial<CaptureDestination> | null };
+    savedDestination = loaded.destination;
+    if (loaded.account) {
+      account = loaded.account;
+      void loadTargets();
+    }
+    renderAccount();
+    return;
+  }
   const data = message as CaptureReadyMessage | CaptureProgressMessage | CaptureErrorMessage;
   if (data.type === "capture-progress") {
     setStatus(data.message);
@@ -1441,8 +1469,328 @@ window.onmessage = (event: MessageEvent) => {
   void prepareSelectedCapture(filterCaptureToFrameIds(data, includedFrameIds));
 };
 
+// ── Sign-in and destination ─────────────────────────────────────────────────────────────────────────
+// Signed in, the plugin starts its own capture session for the picked project right before upload and
+// puts that one-time token in the token field, so everything after it (preview, resume, renew) is the
+// same path a pasted token takes. A pasted token still wins over the picked project.
+
+const signedOutView = document.querySelector<HTMLElement>("#signed-out-view")!;
+const signingInView = document.querySelector<HTMLElement>("#signing-in-view")!;
+const signedInView = document.querySelector<HTMLElement>("#signed-in-view")!;
+const signInButton = document.querySelector<HTMLButtonElement>("#sign-in-button")!;
+const reopenSignInButton = document.querySelector<HTMLButtonElement>("#reopen-sign-in-button")!;
+const cancelSignInButton = document.querySelector<HTMLButtonElement>("#cancel-sign-in-button")!;
+const signInCode = document.querySelector<HTMLElement>("#sign-in-code")!;
+const signOutButton = document.querySelector<HTMLButtonElement>("#sign-out-button")!;
+const accountName = document.querySelector<HTMLElement>("#account-name")!;
+const workspaceField = document.querySelector<HTMLElement>("#workspace-field")!;
+const workspaceSelect = document.querySelector<HTMLSelectElement>("#target-workspace")!;
+const projectSelect = document.querySelector<HTMLSelectElement>("#target-project")!;
+const handoffSelect = document.querySelector<HTMLSelectElement>("#target-handoff")!;
+const newHandoffField = document.querySelector<HTMLElement>("#new-handoff-field")!;
+const newHandoffNameInput = document.querySelector<HTMLInputElement>("#new-handoff-name")!;
+const versionInput = document.querySelector<HTMLInputElement>("#target-version")!;
+const versionHelp = document.querySelector<HTMLElement>("#target-version-help")!;
+const releaseNoteInput = document.querySelector<HTMLTextAreaElement>("#target-release-note")!;
+const targetsMessage = document.querySelector<HTMLElement>("#targets-message")!;
+const tokenFallback = document.querySelector<HTMLDetailsElement>("#token-fallback")!;
+const tokenFallbackHint = document.querySelector<HTMLElement>("#token-fallback-hint")!;
+
+let account: PluginAccount | null = null;
+let signInRequest: SignInRequest | null = null;
+let signInPollTimer: number | null = null;
+let workspaces: CaptureTargetWorkspace[] = [];
+let targetsLoading = false;
+let savedDestination: Partial<CaptureDestination> | null = null;
+/** The token this plugin created for the current destination; cleared when the destination changes. */
+let signedInSessionToken: string | null = null;
+/** True once the person typed in the version field, so picking a handoff doesn't overwrite it. */
+let versionEdited = false;
+
+function renderAccount() {
+  signedOutView.hidden = Boolean(account) || Boolean(signInRequest);
+  signingInView.hidden = !signInRequest;
+  signedInView.hidden = !account;
+  accountName.textContent = account ? account.name || account.email : "";
+  accountName.title = account?.email ?? "";
+  tokenFallbackHint.textContent = account
+    ? "A pasted token is used instead of the project above."
+    : "Create one from a project in Asbir Handoff.";
+  if (!tokenInput.value.trim() || signedInSessionToken) tokenFallback.open = !account;
+  refreshPrimaryAction();
+}
+
+function stopSignInPolling() {
+  if (signInPollTimer !== null) window.clearTimeout(signInPollTimer);
+  signInPollTimer = null;
+  signInRequest = null;
+}
+
+function openSignInPage() {
+  if (signInRequest) pluginMessage({ type: "open-sign-in", url: connectPageUrl(__ASBIR_HANDOFF_ORIGIN__, signInRequest.requestId) });
+}
+
+async function beginSignIn() {
+  signInButton.disabled = true;
+  try {
+    stopSignInPolling();
+    signInRequest = await startSignIn(__ASBIR_HANDOFF_ORIGIN__);
+    signInCode.textContent = signInRequest.code;
+    renderAccount();
+    openSignInPage();
+    setStatus("Waiting for you to click Allow in the browser…");
+    scheduleSignInPoll(signInRequest);
+  } catch (error) {
+    setStatus(withNetworkHint(error, "Sign-in couldn't start."), "error");
+  } finally {
+    signInButton.disabled = false;
+  }
+}
+
+function scheduleSignInPoll(request: SignInRequest) {
+  signInPollTimer = window.setTimeout(() => void checkSignIn(request), 2000);
+}
+
+async function checkSignIn(request: SignInRequest) {
+  if (signInRequest !== request) return;
+  let result;
+  try {
+    result = await pollSignIn(__ASBIR_HANDOFF_ORIGIN__, request);
+  } catch {
+    // A dropped request while waiting isn't fatal; try again until the request expires.
+    result = { status: "pending" as const };
+  }
+  if (signInRequest !== request) return;
+  if (result.status === "pending" && Date.parse(request.expiresAt) > Date.now()) {
+    scheduleSignInPoll(request);
+    return;
+  }
+  stopSignInPolling();
+  if (result.status === "approved") {
+    account = { token: result.token, name: result.user.name, email: result.user.email };
+    pluginMessage({ type: "account-save", account });
+    setStatus(`Signed in as ${result.user.name || result.user.email}.`, "success");
+    renderAccount();
+    await loadTargets();
+    return;
+  }
+  setStatus(result.status === "denied" ? "Sign-in was cancelled in the browser." : "The sign-in timed out. Click Sign in to try again.", "warning");
+  renderAccount();
+}
+
+function signOutLocally(message?: string) {
+  const previous = account;
+  account = null;
+  workspaces = [];
+  forgetSignedInSessionToken();
+  pluginMessage({ type: "account-save", account: null });
+  if (previous && !message) void signOutPlugin(__ASBIR_HANDOFF_ORIGIN__, previous.token);
+  if (message) setStatus(message, "warning");
+  renderAccount();
+}
+
+function withNetworkHint(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message : fallback;
+  return /failed to fetch|load failed|networkerror/i.test(message)
+    ? `${fallback} Check your connection and that ${__ASBIR_HANDOFF_ORIGIN__} is reachable.`
+    : message;
+}
+
+async function loadTargets() {
+  if (!account) return;
+  targetsLoading = true;
+  targetsMessage.textContent = "Loading your projects…";
+  refreshPrimaryAction();
+  try {
+    const loaded = await loadCaptureTargets(__ASBIR_HANDOFF_ORIGIN__, account.token);
+    if (loaded.user.name || loaded.user.email) {
+      account = { ...account, name: loaded.user.name, email: loaded.user.email };
+      pluginMessage({ type: "account-save", account });
+    }
+    workspaces = loaded.workspaces;
+    targetsMessage.textContent = workspaces.some((workspace) => workspace.projects.length)
+      ? ""
+      : "No projects you can capture into yet. Create one in Asbir Handoff, or ask an owner to make you a designer.";
+    renderDestination(resolveDestination(workspaces, savedDestination));
+  } catch (error) {
+    if (error instanceof PluginSignedOutError) {
+      signOutLocally("You were signed out of Asbir Handoff. Sign in again to capture.");
+      return;
+    }
+    targetsMessage.textContent = withNetworkHint(error, "Couldn't load your projects.");
+  } finally {
+    targetsLoading = false;
+    renderAccount();
+  }
+}
+
+function fillSelect(select: HTMLSelectElement, options: Array<{ value: string; label: string }>, value: string) {
+  select.replaceChildren(...options.map((option) => Object.assign(document.createElement("option"), { value: option.value, textContent: option.label })));
+  select.value = value;
+}
+
+function currentWorkspace() {
+  return workspaces.find((workspace) => workspace.id === workspaceSelect.value) ?? null;
+}
+
+function currentProject() {
+  return currentWorkspace()?.projects.find((project) => project.id === projectSelect.value) ?? null;
+}
+
+function currentHandoff() {
+  return currentProject()?.handoffs.find((handoff) => handoff.id === handoffSelect.value) ?? null;
+}
+
+function renderDestination(destination: CaptureDestination | null) {
+  const withProjects = workspaces.filter((workspace) => workspace.projects.length);
+  workspaceField.hidden = withProjects.length <= 1;
+  if (!destination) {
+    for (const select of [workspaceSelect, projectSelect, handoffSelect]) select.replaceChildren();
+    newHandoffField.hidden = true;
+    return;
+  }
+  fillSelect(workspaceSelect, withProjects.map((workspace) => ({ value: workspace.id, label: workspace.name })), destination.workspaceId);
+  const workspace = currentWorkspace();
+  fillSelect(projectSelect, (workspace?.projects ?? []).map((project) => ({ value: project.id, label: project.name })), destination.projectId);
+  const project = currentProject();
+  fillSelect(handoffSelect, [
+    ...(project?.handoffs ?? []).map((handoff) => ({ value: handoff.id, label: handoff.latestVersionLabel ? `${handoff.name} · ${handoff.latestVersionLabel}` : handoff.name })),
+    { value: newHandoffValue, label: "New handoff…" },
+  ], destination.handoffId);
+  renderVersionSuggestion();
+}
+
+function renderVersionSuggestion() {
+  const handoff = currentHandoff();
+  const isNew = handoffSelect.value === newHandoffValue;
+  newHandoffField.hidden = !isNew;
+  const suggestion = handoff?.suggestedVersion || "1.0";
+  if (!versionEdited) versionInput.value = suggestion;
+  versionHelp.textContent = handoff?.latestVersionLabel ? `Latest is ${handoff.latestVersionLabel}.` : isNew ? "The first version of a new handoff." : "";
+  refreshPrimaryAction();
+}
+
+function selectedDestination(): CaptureDestination | null {
+  if (!workspaceSelect.value || !projectSelect.value || !handoffSelect.value) return null;
+  return { workspaceId: workspaceSelect.value, projectId: projectSelect.value, handoffId: handoffSelect.value };
+}
+
+/** Why a signed-in upload can't start yet, or null when it can. Always a reason when signed out. */
+function signedInDestinationProblem(): string | null {
+  if (!account) return "Sign in above, or paste a capture token, to upload.";
+  if (targetsLoading) return "Loading your projects…";
+  if (!selectedDestination()) return "Pick a project above to upload.";
+  if (handoffSelect.value === newHandoffValue && !newHandoffNameInput.value.trim()) return "Name the new handoff above to upload.";
+  if (!versionInput.value.trim()) return "Add a version above to upload.";
+  return null;
+}
+
+/** The destination changed: a token made for the old one must not be used for the new one. */
+function forgetSignedInSessionToken() {
+  if (!signedInSessionToken) return;
+  if (tokenInput.value.trim() === signedInSessionToken) tokenInput.value = "";
+  signedInSessionToken = null;
+  discardStalePendingUpload();
+}
+
+function destinationChanged() {
+  forgetSignedInSessionToken();
+  const destination = selectedDestination();
+  if (destination) {
+    savedDestination = destination;
+    pluginMessage({ type: "destination-save", destination });
+  }
+  refreshPrimaryAction();
+}
+
+/** Signed in with no pasted token: start a capture session for the picked project. False on failure. */
+async function prepareSignedInCaptureToken() {
+  if (!account) return false;
+  const problem = signedInDestinationProblem();
+  const destination = selectedDestination();
+  if (problem || !destination) {
+    setStatus(problem ?? "Pick a project above to upload.", "error");
+    return false;
+  }
+  const isNew = destination.handoffId === newHandoffValue;
+  setBusy(true);
+  setStatus("Starting the capture in Asbir Handoff…");
+  try {
+    const session = await startCaptureSession(__ASBIR_HANDOFF_ORIGIN__, account.token, {
+      workspaceId: destination.workspaceId,
+      projectId: destination.projectId,
+      handoffId: isNew ? null : destination.handoffId,
+      handoffName: isNew ? newHandoffNameInput.value.trim() : null,
+      versionLabel: versionInput.value.trim().replace(/\s*·\s*$/, ""),
+      releaseNote: releaseNoteInput.value.trim() || null,
+    });
+    tokenInput.value = session.token;
+    signedInSessionToken = session.token;
+    return true;
+  } catch (error) {
+    if (error instanceof PluginSignedOutError) signOutLocally("You were signed out of Asbir Handoff. Sign in again, or paste a capture token.");
+    else setStatus(withNetworkHint(error, "Couldn't start the capture."), "error");
+    return false;
+  } finally {
+    setBusy(false);
+  }
+}
+
+/** After an upload: point at the handoff it landed in, and fetch its next version number. */
+async function refreshTargetsAfterUpload(handoffId: string | null) {
+  const destination = selectedDestination();
+  if (destination && handoffId) {
+    savedDestination = { ...destination, handoffId };
+    pluginMessage({ type: "destination-save", destination: savedDestination });
+  }
+  versionEdited = false;
+  releaseNoteInput.value = "";
+  newHandoffNameInput.value = "";
+  await loadTargets();
+}
+
+signInButton.addEventListener("click", () => void beginSignIn());
+reopenSignInButton.addEventListener("click", openSignInPage);
+cancelSignInButton.addEventListener("click", () => {
+  stopSignInPolling();
+  setStatus("Sign-in cancelled.");
+  renderAccount();
+});
+signOutButton.addEventListener("click", () => {
+  signOutLocally();
+  setStatus("Signed out. Sign in again, or paste a capture token.");
+});
+workspaceSelect.addEventListener("change", () => {
+  versionEdited = false;
+  renderDestination(resolveDestination(workspaces, { workspaceId: workspaceSelect.value }));
+  destinationChanged();
+});
+projectSelect.addEventListener("change", () => {
+  versionEdited = false;
+  renderDestination(resolveDestination(workspaces, { workspaceId: workspaceSelect.value, projectId: projectSelect.value }));
+  destinationChanged();
+});
+handoffSelect.addEventListener("change", () => {
+  versionEdited = false;
+  renderVersionSuggestion();
+  destinationChanged();
+});
+versionInput.addEventListener("input", () => {
+  versionEdited = true;
+  forgetSignedInSessionToken();
+  refreshPrimaryAction();
+});
+for (const input of [newHandoffNameInput, releaseNoteInput]) {
+  input.addEventListener("input", () => {
+    forgetSignedInSessionToken();
+    refreshPrimaryAction();
+  });
+}
+
+// Start-up runs last, after every piece of state above exists.
 setBusy(false);
-setStatus("Connect with the one-time token from a Handoff project.");
+setStatus("Sign in, or paste a one-time token from a Handoff project.");
+pluginMessage({ type: "account-load" });
 
 // Tell people when Integrations hands out a newer build. Quiet on any failure: it's only a hint.
 const updateBanner = document.querySelector<HTMLElement>("#update-banner")!;
