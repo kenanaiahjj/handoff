@@ -43,29 +43,37 @@ export function RecentHandoffsTable({ handoffs, hrefFor, projectHref, updatedIds
             <span className="max-sm:hidden" role="columnheader">Updated</span>
             <span className="max-lg:hidden" role="columnheader">Added by</span>
           </div>
-          {handoffs.map((handoff) => (
-            <div className="dash-table-row" key={handoff.handoffId} role="row">
-              <span className="flex min-w-0 items-center gap-3" role="cell">
-                <HandoffGlyph color={folderSwatch[folderThemeFor(handoff.projectId, handoff.projectColor, false, handoff.projectLogoColor)]} logo={handoff.projectLogoUrl} />
-                <span className="min-w-0">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Link className="dash-row-link truncate" href={hrefFor(handoff)}>{handoff.handoffName}</Link>
-                    {updatedIds.has(handoff.handoffId) ? <NewVersionBadge label="New" /> : null}
+          {handoffs.map((handoff) => {
+            const color = folderSwatch[folderThemeFor(handoff.projectId, handoff.projectColor, false, handoff.projectLogoColor)];
+            return (
+              <div className="dash-table-row" key={handoff.handoffId} role="row" style={{ ["--folder" as string]: color }}>
+                <span className="flex min-w-0 items-center gap-3.5" role="cell">
+                  <HandoffGlyph color={color} logo={handoff.projectLogoUrl} />
+                  <span className="min-w-0">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Link className="dash-row-link truncate" href={hrefFor(handoff)}>{handoff.handoffName}</Link>
+                      {updatedIds.has(handoff.handoffId) ? <NewVersionBadge label="New" /> : null}
+                    </span>
+                    <span className="dash-row-meta">
+                      <span className="dash-version">{handoff.versionLabel}</span>
+                      <span className="truncate">{handoff.versionCount} {handoff.versionCount === 1 ? "version" : "versions"}<span className="md:hidden"> · {handoff.projectName}</span></span>
+                    </span>
                   </span>
-                  <span className="block truncate text-[11.5px] text-foreground-subtle">{handoff.versionLabel} · {handoff.versionCount} {handoff.versionCount === 1 ? "version" : "versions"}<span className="md:hidden"> · {handoff.projectName}</span></span>
                 </span>
-              </span>
-              <span className="min-w-0 max-md:hidden" role="cell">
-                <Link className="dash-project-pill" href={projectHref(handoff.projectId)} style={{ ["--folder" as string]: folderSwatch[folderThemeFor(handoff.projectId, handoff.projectColor, false, handoff.projectLogoColor)] }}>
-                  <i aria-hidden="true" /><span className="truncate">{handoff.projectName}</span>
-                </Link>
-              </span>
-              <span className="text-[12.5px] tabular-nums text-foreground-muted max-sm:hidden" role="cell"><LocalTime format="ago" iso={handoff.updatedAt} /></span>
-              <span className="flex min-w-0 items-center gap-2 max-lg:hidden" role="cell">
-                {handoff.addedByName ? <><Avatar name={handoff.addedByName} size={24} src={handoff.addedByImage} /><span className="truncate text-[12.5px] text-foreground-muted">{handoff.addedByName}</span></> : <span className="text-[12.5px] text-foreground-subtle">—</span>}
-              </span>
-            </div>
-          ))}
+                <span className="min-w-0 max-md:hidden" role="cell">
+                  <Link className="dash-project-pill" href={projectHref(handoff.projectId)}>
+                    <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2.5 5.2c0-.9.7-1.6 1.6-1.6h3.6c.5 0 .9.2 1.2.5l1.1 1.2h5.9c.9 0 1.6.7 1.6 1.6v.6H2.5V5.2Z" opacity="0.65" /><path d="M2.5 7.1h15v7.6c0 .9-.7 1.6-1.6 1.6H4.1c-.9 0-1.6-.7-1.6-1.6V7.1Z" /></svg>
+                    <span className="truncate">{handoff.projectName}</span>
+                  </Link>
+                </span>
+                <span className="dash-row-time max-sm:hidden" role="cell"><LocalTime format="ago" iso={handoff.updatedAt} /></span>
+                <span className="flex min-w-0 items-center gap-2.5 max-lg:hidden" role="cell">
+                  {handoff.addedByName ? <><Avatar className="dash-row-avatar" name={handoff.addedByName} size={26} src={handoff.addedByImage} /><span className="truncate text-[13px] text-foreground-muted">{handoff.addedByName}</span></> : <span className="text-[12.5px] text-foreground-subtle">—</span>}
+                </span>
+                <svg aria-hidden="true" className="dash-row-arrow" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
+              </div>
+            );
+          })}
         </div>
       ) : (
         <p className="workspace-empty-state py-7 text-[12px]">No handoffs yet. Capture one from Figma and it shows up here.</p>
