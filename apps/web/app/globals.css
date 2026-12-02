@@ -2617,71 +2617,143 @@ html[data-splash="seen"] .app-splash {
   align-items: flex-start;
   gap: 8px;
   pointer-events: none;
+  transition: bottom 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 .asset-box > * { pointer-events: auto; }
+/* The dock is the box itself, drawn like the project folders: an amber back wall and lid, room
+   inside where added screens land, and a frosted glass front with a handle cut-out. */
 .asset-box-dock {
   position: relative;
-  display: grid;
-  width: 50px;
-  height: 50px;
-  place-items: center;
-  border: 1px solid rgb(255 255 255 / 0.14);
-  border-radius: 16px;
-  background:
-    radial-gradient(120% 80% at 50% 0%, rgb(255 255 255 / 0.16), transparent 60%),
-    linear-gradient(180deg, rgb(58 58 64 / 0.62), rgb(24 24 28 / 0.72));
-  -webkit-backdrop-filter: blur(18px) saturate(1.6);
-  backdrop-filter: blur(18px) saturate(1.6);
-  color: #ffb27a;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.22),
-    inset 0 -1px 0 rgb(0 0 0 / 0.35),
-    inset 0 0 0 1px rgb(255 255 255 / 0.03),
-    0 1px 2px rgb(0 0 0 / 0.4),
-    0 14px 34px -6px rgb(0 0 0 / 0.6);
+  display: block;
+  width: 58px;
+  height: 52px;
+  border-radius: 12px;
   opacity: 0;
   transform: translateY(12px) scale(0.85);
   visibility: hidden;
-  transition: opacity 200ms ease, transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2), visibility 0s linear 260ms, border-color 150ms ease, background-color 150ms ease, box-shadow 200ms ease, width 220ms ease;
+  transition: opacity 200ms ease, transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2), visibility 0s linear 260ms;
+  --crate-back-a: #6a4a22;
+  --crate-back-b: #3f2a12;
+  --crate-front-a: rgb(255 190 120 / 0.62);
+  --crate-front-b: rgb(222 112 36 / 0.9);
+  --crate-edge: rgb(255 236 214 / 0.55);
 }
-/* A warm glow pools in the glass while something is dropping in. */
-.asset-box-dock::before {
+.asset-box[data-visible] .asset-box-dock { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
+.asset-box-dock:focus-visible { outline: 2px solid #ffb27a; outline-offset: 3px; }
+.asset-crate { position: absolute; inset: 0; transition: transform 320ms cubic-bezier(0.3, 1.3, 0.5, 1); }
+/* Contact shadow under the box. */
+.asset-crate::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -4px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.6);
+  filter: blur(5px);
+  z-index: -1;
+  transition: transform 320ms ease, opacity 320ms ease;
+}
+.asset-crate-back {
+  position: absolute;
+  inset: 16% 5% 4%;
+  z-index: 1;
+  border-radius: 8px 8px 9px 9px;
+  background: linear-gradient(180deg, var(--crate-back-a), var(--crate-back-b));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 0 0 1px rgb(255 255 255 / 0.05), inset 0 10px 12px -6px rgb(0 0 0 / 0.45);
+}
+/* The lid lifts and tips back, hinged at its back edge. */
+.asset-crate-lid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 18%;
+  height: 27%;
+  z-index: 4;
+  border-radius: 5px 5px 4px 4px;
+  background:
+    radial-gradient(90% 120% at 20% 0%, rgb(255 255 255 / 0.3), transparent 60%),
+    linear-gradient(180deg, rgb(255 200 140 / 0.85), rgb(214 116 44 / 0.95));
+  box-shadow: inset 0 1px 0 var(--crate-edge), inset 0 -1px 0 rgb(0 0 0 / 0.2), 0 2px 4px rgb(0 0 0 / 0.35);
+  transform-origin: 50% 0%;
+  transition: transform 300ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.asset-crate-inside { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.asset-crate-front {
+  position: absolute;
+  inset: 42% 0 0;
+  z-index: 3;
+  overflow: hidden;
+  border-radius: 6px 6px 11px 11px;
+  background: linear-gradient(180deg, var(--crate-front-a), var(--crate-front-b));
+  -webkit-backdrop-filter: blur(10px) saturate(1.5);
+  backdrop-filter: blur(10px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 var(--crate-edge),
+    inset 0 0 0 1px rgb(255 255 255 / 0.1),
+    inset 0 -8px 12px rgb(0 0 0 / 0.14),
+    0 -2px 6px rgb(0 0 0 / 0.22);
+}
+.asset-crate-sheen {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(90% 80% at 18% 0%, rgb(255 255 255 / 0.32), transparent 60%),
+    linear-gradient(115deg, rgb(255 255 255 / 0.14) 0%, transparent 40%);
+}
+/* A pill-shaped handle cut into the front. */
+.asset-crate-handle {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  width: 40%;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgb(60 26 6 / 0.55);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5), 0 1px 0 rgb(255 255 255 / 0.3);
+  transform: translateX(-50%);
+}
+.asset-crate[data-open] .asset-crate-lid { transform: translate(-3px, -11px) rotate(-10deg); }
+.asset-box-dock:hover .asset-crate { transform: translateY(-2px); }
+.asset-box-dock:hover .asset-crate::after { transform: scale(0.9); opacity: 0.8; }
+.asset-box-dock:hover .asset-crate:not([data-open]) .asset-crate-lid { transform: translateY(-2px); }
+.asset-box-dock:active .asset-crate { transform: scale(0.95); }
+/* Something on its way in, or dragged over: the glass glows warm from inside. */
+.asset-crate-front::after {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(70% 60% at 50% 70%, rgb(255 138 61 / 0.35), transparent 70%);
+  background: radial-gradient(80% 90% at 50% 0%, rgb(255 236 200 / 0.55), transparent 70%);
   opacity: 0;
-  pointer-events: none;
   transition: opacity 220ms ease;
 }
-.asset-box-dock[data-receiving]::before, .asset-box-dock[data-over]::before { opacity: 1; }
-.asset-box-dock[data-receiving] { border-color: rgb(255 170 110 / 0.45); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 0 0 4px rgb(255 138 61 / 0.12), 0 14px 34px -6px rgb(255 120 40 / 0.35); }
-.asset-box-art { position: relative; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.35)); }
-.asset-box[data-visible] .asset-box-dock { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
-.asset-box-dock:hover {
-  border-color: rgb(255 255 255 / 0.2);
-  background:
-    radial-gradient(120% 80% at 50% 0%, rgb(255 255 255 / 0.22), transparent 60%),
-    linear-gradient(180deg, rgb(66 66 72 / 0.66), rgb(28 28 32 / 0.76));
+.asset-box-dock:is([data-receiving], [data-over]) .asset-crate-front::after { opacity: 1; }
+.asset-box-dock[data-over] .asset-crate { transform: scale(1.08); }
+/* While dragging a screen, a glass label beside the box says where to drop it. */
+.asset-box-droplabel {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 9999px;
+  background: rgb(30 30 34 / 0.75);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffc59b;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 8px 20px rgb(0 0 0 / 0.4);
 }
-.asset-box-dock:active { transform: scale(0.94); }
-.asset-box-dock[data-dragging] {
-  width: 132px;
-  border-color: rgb(255 162 100 / 0.6);
-  border-style: dashed;
-  background: rgb(255 138 61 / 0.08);
-  grid-template-columns: auto auto;
-  gap: 6px;
-  justify-content: center;
-}
-.asset-box-dock[data-over] { border-style: solid; border-color: #ff8a3d; background: rgb(255 138 61 / 0.18); box-shadow: 0 0 0 4px rgb(255 138 61 / 0.18), 0 12px 32px rgb(255 138 61 / 0.25); transform: scale(1.06); }
-.asset-box-droplabel { font-size: 11px; font-weight: 600; color: #ffc59b; white-space: nowrap; }
 .asset-box-art { width: 26px; height: 26px; overflow: visible; }
 .asset-box-lid { transform-box: fill-box; transform-origin: 0% 100%; transition: transform 260ms cubic-bezier(0.3, 1.5, 0.5, 1); }
 .asset-box-art[data-open] .asset-box-lid { transform: translate(-1px, -3px) rotate(-24deg); }
 .asset-box-count {
   position: absolute;
+  z-index: 5;
   top: -6px;
   right: -6px;
   min-width: 20px;
@@ -2807,10 +2879,9 @@ html[data-splash="seen"] .app-splash {
 }
 .asset-add-button:hover { border-color: #ff8a3d; background: rgb(255 138 61 / 0.08); }
 .asset-add-button[data-added] { border-style: solid; border-color: rgb(255 255 255 / 0.08); color: rgb(255 255 255 / 0.55); }
-/* A thumbnail flying into the box (positioned by script). */
+/* A screen flying into the box: lives inside the box, between its back wall and glass front. */
 .asset-fly {
-  position: fixed;
-  z-index: 9999;
+  position: absolute;
   pointer-events: none;
   border-radius: 6px;
   background-repeat: no-repeat;
@@ -2839,12 +2910,12 @@ html[data-splash="seen"] .app-splash {
   @keyframes asset-tile-in { from { opacity: 0; transform: translateY(6px) scale(0.9); } }
   /* Something landed: the box gulps. */
   .asset-box-dock[data-pop] { animation: asset-gulp 420ms cubic-bezier(0.3, 1.5, 0.5, 1); }
-  .asset-box-dock[data-pop] .asset-box-lid { animation: asset-lid 420ms ease; }
+  .asset-box-dock[data-pop] .asset-crate-lid { animation: asset-lid 420ms ease; }
   .asset-box-dock[data-pop] .asset-box-count { animation: asset-count 380ms cubic-bezier(0.3, 1.6, 0.5, 1); }
   @keyframes asset-gulp { 0% { transform: scale(1); } 30% { transform: scale(1.14, 0.9); } 60% { transform: scale(0.95, 1.06); } 100% { transform: none; } }
-  @keyframes asset-lid { 0%, 100% { transform: none; } 35% { transform: translate(-1px, -4px) rotate(-30deg); } }
+  @keyframes asset-lid { 0% { transform: translate(-3px, -11px) rotate(-10deg); } 45% { transform: translateY(1px); } 70% { transform: translateY(-1.5px); } 100% { transform: none; } }
   @keyframes asset-count { from { transform: scale(0.4); } }
-  .asset-box-dock[data-dragging]:not([data-over]) { animation: asset-wiggle 1.4s ease-in-out infinite; }
+  .asset-box-dock[data-dragging]:not([data-over]) .asset-crate { animation: asset-wiggle 1.4s ease-in-out infinite; }
   @keyframes asset-wiggle { 0%, 100% { rotate: 0deg; } 25% { rotate: -2deg; } 75% { rotate: 2deg; } }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -133,15 +133,18 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
   /** Items still in the air: the lid stays open until the last one lands. */
   const [inFlight, setInFlight] = useState(0);
   const flyingRef = useRef(0);
+  /** The space between the box's back wall and its glass front, where flying copies land. */
+  const insideRef = useRef<HTMLSpanElement | null>(null);
 
   /**
    * A copy of the screen lifts off where it sits on the canvas (or where it was added from), arcs
-   * over to the box, hovers above the open lid and drops in, swallowed from the bottom up.
+   * over to the box, hovers above the open lid and sinks in behind the glass front.
    */
   const fly = useCallback((item: AssetBoxItem, origin: Origin, delay: number) => {
-    const dock = dockRef.current?.getBoundingClientRect();
+    const inside = insideRef.current;
+    const dock = inside?.getBoundingClientRect();
     const screen = byId.get(item.frameId);
-    if (!dock || !screen || reducedMotion()) return false;
+    if (!inside || !dock || !screen || reducedMotion()) return false;
     const crop = item.area ?? { x: 0, y: 0, width: screen.sourceWidth, height: screen.sourceHeight };
     const aspect = Math.max(1, crop.width) / Math.max(1, crop.height);
     // Start from the screen itself when it's on screen, so the copy peels off the real thing.
@@ -164,31 +167,33 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
     const ghost = document.createElement("span");
     ghost.className = "asset-fly";
     Object.assign(ghost.style, {
-      left: `${from.x - width / 2}px`,
-      top: `${from.y - height / 2}px`,
+      left: `${from.x - dock.left - width / 2}px`,
+      top: `${from.y - dock.top - height / 2}px`,
       width: `${width}px`,
       height: `${height}px`,
       backgroundImage: `url("${screen.imageSrc}")`,
       backgroundSize: `${screen.sourceWidth * fit}px ${screen.sourceHeight * fit}px`,
       backgroundPosition: `${-crop.x * fit}px ${-crop.y * fit}px`,
     });
-    document.body.appendChild(ghost);
-    // The box's mouth sits just under the lid hinge.
-    const mouth = { x: dock.left + dock.width / 2, y: dock.top + dock.height * 0.46 };
-    const dx = mouth.x - from.x;
-    const dy = mouth.y - from.y;
-    const small = 22 / Math.max(width, height);
+    // Inside the box, so its glass front passes in front of the copy as it sinks.
+    inside.appendChild(ghost);
+    // Where the glass front starts: the copy ends just below it, hidden inside.
+    const rim = { x: dock.left + dock.width / 2, y: dock.top + dock.height * 0.42 };
+    const small = 26 / Math.max(width, height);
+    const endHeight = height * small;
+    const dx = rim.x - from.x;
+    const dy = rim.y - from.y;
     const lift = Math.min(170, Math.max(70, Math.hypot(dx, dy) * 0.3));
     const at = (x: number, y: number, scale: number, rotate: number) => `translate(${x}px, ${y}px) scale(${scale}) rotate(${rotate}deg)`;
     flyingRef.current += 1;
     setInFlight(flyingRef.current);
     const animation = ghost.animate([
-      { transform: at(0, 0, 1, 0), opacity: 1, clipPath: "inset(0 0 0 0 round 6px)", offset: 0 },
-      { transform: at(0, -10, 1.04, -2), opacity: 1, offset: 0.1 },
-      { transform: at(dx * 0.45, dy * 0.45 - lift, Math.max(small * 3, 0.42), 5), opacity: 1, offset: 0.5 },
-      { transform: at(dx, dy - 30, small * 1.5, 0), opacity: 1, clipPath: "inset(0 0 0 0 round 6px)", offset: 0.8 },
-      { transform: at(dx, dy + 6, small, 0), opacity: 0.9, clipPath: "inset(0 0 100% 0 round 6px)", offset: 1 },
-    ], { duration: 760, delay, easing: "cubic-bezier(0.5, 0, 0.25, 1)", fill: "both" });
+      { transform: at(0, 0, 1, 0), offset: 0 },
+      { transform: at(0, -10, 1.04, -2), offset: 0.1 },
+      { transform: at(dx * 0.45, dy * 0.45 - lift, Math.max(small * 3, 0.42), 5), offset: 0.5 },
+      { transform: at(dx, dy - endHeight * 0.9, small * 1.1, -3), offset: 0.78 },
+      { transform: at(dx, dy + endHeight * 0.62, small, 0), offset: 1 },
+    ], { duration: 800, delay, easing: "cubic-bezier(0.5, 0, 0.25, 1)", fill: "both" });
     const land = () => {
       ghost.remove();
       flyingRef.current = Math.max(0, flyingRef.current - 1);
@@ -305,8 +310,49 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
   const count = shown.length;
   const visible = count > 0 || dragging || open;
 
+  // The box sits bottom-left of the canvas; when the canvas is narrow enough that a bottom bar (the
+  // tools, the selection bar) reaches under it, it rises to sit just above the highest such bar.
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const [lift, setLift] = useState(0);
+  useEffect(() => {
+    const box = boxRef.current;
+    const host = box?.offsetParent as HTMLElement | null;
+    if (!box || !host) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const hostRect = host.getBoundingClientRect();
+        const left = hostRect.left + box.offsetLeft;
+        const right = left + 64;
+        let clearance = 0;
+        host.querySelectorAll<HTMLElement>(".canvas-floatbar").forEach((bar) => {
+          const rect = bar.getBoundingClientRect();
+          if (!rect.width || rect.left > right + 8 || rect.right < left - 8) return;
+          clearance = Math.max(clearance, hostRect.bottom - rect.top);
+        });
+        setLift(clearance ? Math.round(clearance) + 8 : 0);
+      });
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(host);
+    host.querySelectorAll(".canvas-floatbar").forEach((bar) => resize.observe(bar));
+    // Bars come and go (the selection bar), so watch for them too.
+    const mutations = new MutationObserver(() => {
+      host.querySelectorAll(".canvas-floatbar").forEach((bar) => resize.observe(bar));
+      measure();
+    });
+    mutations.observe(host, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      mutations.disconnect();
+    };
+  }, []);
+
   const dock = (
-      <div className="asset-box" data-open={open || undefined} data-visible={visible || undefined} data-canvas-chrome="">
+      <div className="asset-box" data-open={open || undefined} data-visible={visible || undefined} data-canvas-chrome="" ref={boxRef} style={lift ? { bottom: `calc(${lift}px + env(safe-area-inset-bottom))` } : undefined}>
         {open ? (
           <div aria-label="Asset box" className="asset-box-panel" role="dialog">
             <div className="flex items-center justify-between gap-2 px-3 pt-3">
@@ -401,7 +447,16 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
           title={dragging ? "Drop to add to the box" : "Asset box (B)"}
           type="button"
         >
-          <BoxArt open={dragging || over || inFlight > 0} />
+          {/* A glass box like the folders: back wall, lid, the space inside, then the frosted front. */}
+          <span aria-hidden="true" className="asset-crate" data-open={dragging || over || inFlight > 0 || undefined}>
+            <span className="asset-crate-back" />
+            <span className="asset-crate-lid" />
+            <span className="asset-crate-inside" ref={insideRef} />
+            <span className="asset-crate-front">
+              <span className="asset-crate-sheen" />
+              <span className="asset-crate-handle" />
+            </span>
+          </span>
           {count ? <span className="asset-box-count">{count}</span> : null}
           {dragging ? <span className="asset-box-droplabel">{over ? "Let go to add" : "Drop here"}</span> : null}
         </button>
