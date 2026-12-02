@@ -142,9 +142,9 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
    */
   const fly = useCallback((item: AssetBoxItem, origin: Origin, delay: number) => {
     const inside = insideRef.current;
-    const dock = inside?.getBoundingClientRect();
+    const box = inside?.getBoundingClientRect();
     const screen = byId.get(item.frameId);
-    if (!inside || !dock || !screen || reducedMotion()) return false;
+    if (!inside || !box || !screen || reducedMotion()) return false;
     const crop = item.area ?? { x: 0, y: 0, width: screen.sourceWidth, height: screen.sourceHeight };
     const aspect = Math.max(1, crop.width) / Math.max(1, crop.height);
     // Start from the screen itself when it's on screen, so the copy peels off the real thing.
@@ -155,53 +155,75 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
     if (visibleOnCanvas) {
       from = { x: onCanvas.left + onCanvas.width / 2, y: onCanvas.top + onCanvas.height / 2 };
       width = Math.min(onCanvas.width, 280 * Math.min(1, aspect));
-    } else if (origin) {
-      from = "width" in origin ? { x: origin.left + origin.width / 2, y: origin.top + origin.height / 2 } : origin;
-      width = 64 * Math.min(1, aspect);
     } else {
-      return false;
+      // Where it was added from (a button, a menu), or else the middle of the canvas.
+      const area = (inside.closest(".asset-box") as HTMLElement | null)?.offsetParent?.getBoundingClientRect();
+      from = origin ? ("width" in origin ? { x: origin.left + origin.width / 2, y: origin.top + origin.height / 2 } : origin)
+        : area ? { x: area.left + area.width / 2, y: area.top + area.height / 2 } : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      width = 96 * Math.min(1, aspect);
     }
     width = Math.max(10, width);
     const height = Math.max(10, width / aspect);
     const fit = width / Math.max(1, crop.width);
-    const ghost = document.createElement("span");
-    ghost.className = "asset-fly";
-    Object.assign(ghost.style, {
-      left: `${from.x - dock.left - width / 2}px`,
-      top: `${from.y - dock.top - height / 2}px`,
-      width: `${width}px`,
-      height: `${height}px`,
-      backgroundImage: `url("${screen.imageSrc}")`,
-      backgroundSize: `${screen.sourceWidth * fit}px ${screen.sourceHeight * fit}px`,
-      backgroundPosition: `${-crop.x * fit}px ${-crop.y * fit}px`,
-    });
-    // Inside the box, so its glass front passes in front of the copy as it sinks.
-    inside.appendChild(ghost);
-    // Where the glass front starts: the copy ends just below it, hidden inside.
-    const rim = { x: dock.left + dock.width / 2, y: dock.top + dock.height * 0.42 };
+    const makeGhost = (left: number, top: number, className: string) => {
+      const ghost = document.createElement("span");
+      ghost.className = className;
+      Object.assign(ghost.style, {
+        left: `${left}px`,
+        top: `${top}px`,
+        width: `${width}px`,
+        height: `${height}px`,
+        backgroundImage: `url("${screen.imageSrc}")`,
+        backgroundSize: `${screen.sourceWidth * fit}px ${screen.sourceHeight * fit}px`,
+        backgroundPosition: `${-crop.x * fit}px ${-crop.y * fit}px`,
+      });
+      return ghost;
+    };
     const small = 26 / Math.max(width, height);
+    const hoverScale = small * 1.1;
     const endHeight = height * small;
-    const dx = rim.x - from.x;
-    const dy = rim.y - from.y;
-    const lift = Math.min(170, Math.max(70, Math.hypot(dx, dy) * 0.3));
     const at = (x: number, y: number, scale: number, rotate: number) => `translate(${x}px, ${y}px) scale(${scale}) rotate(${rotate}deg)`;
+    // Over the box's open mouth, just above where the glass front starts.
+    const hoverAt = (rect: DOMRect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height * 0.42 - endHeight * 0.9 });
+    const target = hoverAt(box);
+    const dx = target.x - from.x;
+    const dy = target.y - from.y;
+    const lift = Math.min(170, Math.max(70, Math.hypot(dx, dy) * 0.3));
+
     flyingRef.current += 1;
     setInFlight(flyingRef.current);
-    const animation = ghost.animate([
-      { transform: at(0, 0, 1, 0), offset: 0 },
-      { transform: at(0, -10, 1.04, -2), offset: 0.1 },
-      { transform: at(dx * 0.45, dy * 0.45 - lift, Math.max(small * 3, 0.42), 5), offset: 0.5 },
-      { transform: at(dx, dy - endHeight * 0.9, small * 1.1, -3), offset: 0.78 },
-      { transform: at(dx, dy + endHeight * 0.62, small, 0), offset: 1 },
-    ], { duration: 800, delay, easing: "cubic-bezier(0.5, 0, 0.25, 1)", fill: "both" });
+    let done = false;
     const land = () => {
-      ghost.remove();
+      if (done) return;
+      done = true;
       flyingRef.current = Math.max(0, flyingRef.current - 1);
       setInFlight(flyingRef.current);
       if (!flyingRef.current) setPop((value) => value + 1);
     };
-    animation.onfinish = land;
-    animation.oncancel = land;
+
+    // 1. The flight, drawn above everything so no panel or canvas edge clips it.
+    const flier = makeGhost(from.x - width / 2, from.y - height / 2, "asset-fly asset-fly-free");
+    document.body.appendChild(flier);
+    const flight = flier.animate([
+      { transform: at(0, 0, 1, 0), offset: 0 },
+      { transform: at(0, -10, 1.04, -2), offset: 0.14 },
+      { transform: at(dx * 0.45, dy * 0.45 - lift, Math.max(small * 3, 0.42), 5), offset: 0.62 },
+      { transform: at(dx, dy, hoverScale, -3), offset: 1 },
+    ], { duration: 620, delay, easing: "cubic-bezier(0.5, 0, 0.25, 1)", fill: "both" });
+    flight.oncancel = () => { flier.remove(); land(); };
+    flight.onfinish = () => {
+      flier.remove();
+      // 2. The drop: handed to the box, between its back wall and glass front, so it sinks in.
+      const now = inside.getBoundingClientRect();
+      const spot = hoverAt(now);
+      const dropper = makeGhost(spot.x - now.left - width / 2, spot.y - now.top - height / 2, "asset-fly");
+      inside.appendChild(dropper);
+      const drop = dropper.animate([
+        { transform: at(0, 0, hoverScale, -3) },
+        { transform: at(0, endHeight * 1.5, small, 0) },
+      ], { duration: 220, easing: "cubic-bezier(0.55, 0, 0.8, 0.4)", fill: "both" });
+      drop.onfinish = drop.oncancel = () => { dropper.remove(); land(); };
+    };
     return true;
   }, [byId]);
 
