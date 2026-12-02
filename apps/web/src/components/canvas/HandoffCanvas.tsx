@@ -338,7 +338,13 @@ export function HandoffCanvas({
   // Roles without element inspection (Settings → Features by role) stay in View: a click selects the whole screen.
   const features = metadata.features;
   const canCompare = canCompareProp && features.versionCompare;
-  const requestedCanvasMode = canvasModeOverride ?? (linkedNode ? "inspect" : "view");
+  // Holding Alt in View (pan) inspects until it is let go, so you can point at an element (and
+  // Alt's distance guides still show) without leaving View.
+  const [altPeek, setAltPeek] = useState(false);
+  const chosenCanvasMode = canvasModeOverride ?? (linkedNode ? "inspect" : "view");
+  const requestedCanvasMode = altPeek && chosenCanvasMode === "view" ? "inspect" : chosenCanvasMode;
+  const panModeRef = useRef(false);
+  panModeRef.current = chosenCanvasMode === "view";
   const canvasMode = requestedCanvasMode === "inspect" && !features.elementInspection ? "view" : requestedCanvasMode;
   const mobilePanelOpen = mobilePanelOpenOverride ?? (isMobile && Boolean(linkedNode));
   const [commentMode, setCommentMode] = useState(false);
@@ -1091,6 +1097,28 @@ export function HandoffCanvas({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeSearchIndex, canvasMode, canvasScreens, closeSearchPanel, copySearchHighlights, focusScreen, metadata.canAnnotate, metadata.canComment, previewSearchResult, screens, searchOpen, searchResults, selectSearchResult, viewportControls]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Alt" || event.repeat || event.metaKey || event.ctrlKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "")) return;
+      if (!panModeRef.current || canvasToolRef.current || commentMode || annotationMode) return;
+      setAltPeek(true);
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key === "Alt") setAltPeek(false);
+    };
+    const release = () => setAltPeek(false);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", release);
+    };
+  }, [annotationMode, commentMode]);
 
   // Pinch and Ctrl+scroll over the toolbar or side panels would zoom the whole page. The canvas
   // handles its own pinch (and marks the event), so everywhere else just swallow it.
@@ -2274,7 +2302,7 @@ export function HandoffCanvas({
           </button>
           <span aria-hidden="true" className="canvas-floatbar-divider lg:hidden" />
           <div aria-label="Canvas mode" className="canvas-toolgroup shrink-0" data-tour="modes" role="group">
-            <button aria-pressed={canvasMode === "view" && !commentMode && !canvasTool} className="canvas-tool" onClick={() => { setCanvasTool(null); setCommentMode(false); setCanvasModeOverride("view"); }} title="View: pan without selecting (V)" type="button">
+            <button aria-pressed={canvasMode === "view" && !commentMode && !canvasTool} className="canvas-tool" onClick={() => { setCanvasTool(null); setCommentMode(false); setCanvasModeOverride("view"); }} title="View: pan without selecting (V). Hold Alt to inspect" type="button">
               <HandIcon /><span className="sr-only">View</span>
             </button>
             {features.elementInspection ? (
@@ -2389,6 +2417,20 @@ export function HandoffCanvas({
             onZoomIn={() => viewportControls?.zoomIn()}
             tourId="navigate"
           />
+          <span aria-hidden="true" className="canvas-floatbar-divider touch-hidden" />
+          <button
+            aria-haspopup="dialog"
+            aria-label="Keyboard shortcuts"
+            className="canvas-tool canvas-tool-icon touch-hidden"
+            onClick={() => setShortcutsOpen(true)}
+            title="Keyboard shortcuts (?)"
+            type="button"
+          >
+            <svg aria-hidden="true" className="size-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.4" viewBox="0 0 16 16">
+              <rect height="9" rx="1.75" width="13" x="1.5" y="3.5" />
+              <path d="M4.25 6.25h.01M6.75 6.25h.01M9.25 6.25h.01M11.75 6.25h.01M4.25 8.25h.01M11.75 8.25h.01M5.75 10.25h4.5" />
+            </svg>
+          </button>
         </div>
         <CopyNotice />
         {followedViewer ? (
