@@ -2937,11 +2937,15 @@ html[data-splash="seen"] .app-splash {
   @keyframes asset-tile-in { from { opacity: 0; transform: translateY(6px) scale(0.9); } }
   /* Something landed: the box gulps. */
   .asset-box-count { animation: asset-count 380ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+  /* Emptying: the count pops away before the box tips over. */
+  .asset-box-count[data-leaving] { animation: asset-count-out 200ms cubic-bezier(0.5, 0, 0.75, 0) forwards; }
+  @keyframes asset-count-out { 0% { transform: scale(1); } 35% { transform: scale(1.15); } 100% { transform: scale(0); opacity: 0; } }
   @keyframes asset-count { from { transform: scale(0.4); } }
   .asset-box-dock[data-dragging]:not([data-over]) .asset-crate { animation: asset-wiggle 1.4s ease-in-out infinite; }
   @keyframes asset-wiggle { 0%, 100% { rotate: 0deg; } 25% { rotate: -2deg; } 75% { rotate: 2deg; } }
 }
 @media (prefers-reduced-motion: reduce) {
+  .asset-box-count[data-leaving] { display: none; }
   .asset-burst { display: none; }
 }
 

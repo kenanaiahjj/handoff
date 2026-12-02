@@ -319,10 +319,10 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
           const bit = document.createElement("span");
           bit.className = "asset-spill";
           bit.textContent = glyph;
-          Object.assign(bit.style, { left: `${mouth.x}px`, top: `${mouth.y}px`, fontSize: `${20 + Math.round(Math.random() * 12)}px` });
+          Object.assign(bit.style, { left: `${mouth.x}px`, top: `${mouth.y}px`, fontSize: `${30 + Math.round(Math.random() * 14)}px` });
           document.body.appendChild(bit);
-          const reach = 30 + index * 16 + Math.random() * 26;
-          const rise = 30 + Math.random() * 46;
+          const reach = 36 + index * 20 + Math.random() * 30;
+          const rise = 40 + Math.random() * 56;
           const spin = (Math.random() < 0.5 ? 1 : -1) * (140 + Math.random() * 260);
           const spill = bit.animate([
             { transform: "translate(0, 0) scale(0.4) rotate(0deg)", opacity: 0 },
@@ -566,7 +566,7 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
         >
           {/* Open while its contents are showing, something is on its way in, or a screen is dragged over. */}
           <AssetCrate crateRef={crateRef} insideRef={insideRef} open={open || dragging || over || inFlight > 0 || emptying} peek={hovering} />
-          {count ? <span className="asset-box-count" key={count}>{count}</span> : null}
+          {count ? <span className="asset-box-count" data-leaving={emptying || undefined} key={count}>{count}</span> : null}
           {dragging ? <span className="asset-box-droplabel">{over ? "Let go to add" : "Drop here"}</span> : null}
         </button>
         <span aria-live="polite" className="asset-box-note-slot" role="status">
