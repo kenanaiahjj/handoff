@@ -46,34 +46,6 @@ export async function listDashboardHandoffs(workspaceId: string, limit = 8): Pro
     .map(({ projectIconVersion, ...row }) => ({ ...row, projectLogoUrl: projectIconUrl(workspaceId, row.projectId, projectIconVersion) }));
 }
 
-export type Handoffer = {
-  userId: string;
-  name: string;
-  image: string | null;
-  role: string | null;
-  handoffCount: number;
-  versionCount: number;
-  lastPublishedAt: string;
-};
-
-/** Everyone who has published a version in this workspace, busiest recently first. */
-export async function listHandoffers(workspaceId: string, limit = 8): Promise<Handoffer[]> {
-  return (await getDatabase()
-    .prepare(
-      `SELECT "user".id AS userId, "user".name AS name, "user".image AS image, workspace_membership.role AS role,
-              COUNT(DISTINCT handoff_version.handoff_id)::int AS handoffCount, COUNT(*)::int AS versionCount,
-              MAX(handoff_version.created_at) AS lastPublishedAt
-       FROM handoff_version
-       JOIN "user" ON "user".id = handoff_version.created_by_user_id
-       LEFT JOIN workspace_membership ON workspace_membership.workspace_id = handoff_version.workspace_id AND workspace_membership.user_id = "user".id
-       WHERE handoff_version.workspace_id = ?
-       GROUP BY "user".id, "user".name, "user".image, workspace_membership.role
-       ORDER BY MAX(handoff_version.created_at) DESC
-       LIMIT ?`,
-    )
-    .all(workspaceId, limit)) as Handoffer[];
-}
-
 export type Contributor = { name: string; image: string | null };
 
 /** Up to three people who published in each project, most recent first, for the folder avatars. */

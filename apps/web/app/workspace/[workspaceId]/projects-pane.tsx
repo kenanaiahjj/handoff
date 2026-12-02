@@ -44,7 +44,7 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
   notice?: ReactNode;
   /** A section above the cards (such as Recent); the cards then get an "All projects" heading. */
   lead?: ReactNode;
-  /** Sections below the folders (recent handoffs, handoffers). */
+  /** Sections below the folders (recent handoffs). */
   after?: ReactNode;
   /** Up to three people who published in each project, for the folder avatars. */
   contributors?: Map<string, Array<{ name: string; image: string | null }>>;

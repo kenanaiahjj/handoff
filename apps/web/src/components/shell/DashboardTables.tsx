@@ -2,8 +2,7 @@ import Link from "next/link";
 import { Avatar } from "@/src/components/Avatar";
 import { LocalTime } from "@/src/components/LocalTime";
 import { NewVersionBadge } from "@/src/components/shell/NewVersionBadge";
-import { workspaceRoleLabel } from "@/src/lib/team-roles";
-import type { DashboardHandoff, Handoffer } from "@/src/server/services/dashboard";
+import type { DashboardHandoff } from "@/src/server/services/dashboard";
 import { folderSwatch, folderThemeFor } from "./folder-theme";
 
 function HandoffGlyph({ color, logo }: { color: string; logo: string | null }) {
@@ -78,34 +77,6 @@ export function RecentHandoffsTable({ handoffs, hrefFor, projectHref, updatedIds
       ) : (
         <p className="workspace-empty-state py-7 text-[12px]">No handoffs yet. Capture one from Figma and it shows up here.</p>
       )}
-    </section>
-  );
-}
-
-/** The people sending handoffs: who publishes, how much, and when they last did. */
-export function HandoffersList({ people }: { people: Handoffer[] }) {
-  if (!people.length) return null;
-  return (
-    <section aria-labelledby="handoffers-title" className="dash-section">
-      <div className="dash-section-head">
-        <h2 className="dash-section-title" id="handoffers-title">Handoffers</h2>
-        <Link className="dash-section-link" href="/team">Team</Link>
-      </div>
-      <ul className="dash-people">
-        {people.map((person) => (
-          <li className="dash-person" key={person.userId}>
-            <Avatar name={person.name} size={40} src={person.image} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13.5px] font-medium text-foreground">{person.name}</span>
-              <span className="block truncate text-[11.5px] text-foreground-subtle">{person.role ? workspaceRoleLabel(person.role) : "Former member"} · last sent <LocalTime format="ago" iso={person.lastPublishedAt} /></span>
-            </span>
-            <span className="dash-person-stats">
-              <span><b>{person.handoffCount}</b> {person.handoffCount === 1 ? "handoff" : "handoffs"}</span>
-              <span><b>{person.versionCount}</b> {person.versionCount === 1 ? "version" : "versions"}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }

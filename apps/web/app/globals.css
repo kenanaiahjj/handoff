@@ -3119,7 +3119,7 @@ button.sidebar-tree-toggle:hover { color: #fff; }
   .folder-card:active .folder-front { transform: rotateX(-5deg) scale(0.985); }
 }
 
-/* ── Dashboard: recent handoffs and handoffers ───────────────────────── */
+/* ── Dashboard: recent handoffs ──────────────────────────────────────── */
 .dash-section { margin-top: 44px; }
 .dash-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .dash-section-title { font-size: 20px; font-weight: 600; letter-spacing: -0.03em; color: var(--foreground, #fff); }
@@ -3207,18 +3207,6 @@ button.sidebar-tree-toggle:hover { color: #fff; }
 }
 .dash-project-pill:hover { color: #fff; background: color-mix(in srgb, var(--folder) 16%, transparent); }
 .dash-project-pill svg { width: 14px; height: 14px; flex: none; fill: var(--folder); }
-.dash-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
-.dash-person {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border: 1px solid rgb(255 255 255 / 0.07);
-  border-radius: 14px;
-  background: rgb(255 255 255 / 0.015);
-  padding: 12px 14px;
-}
-.dash-person-stats { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 11px; color: var(--foreground-subtle, #888); }
-.dash-person-stats b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--foreground, #fff); }
 @media (max-width: 639px) {
   .folder-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
   .folder-card { padding: 16px 6px 14px; border-radius: 18px; }
