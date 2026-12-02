@@ -4,6 +4,11 @@ export const versionLabelMaxLength = 80;
 /** Separator between a version number and its sub-version description, e.g. "2.0.5 · Schedules - edits". */
 export const versionLabelSeparator = " · ";
 
+/** A version number is digits and dots ("2.0.6"); words go in the description beside it. */
+export function versionNumberOnly(value: string) {
+  return value.replace(/[^\d.]/g, "");
+}
+
 /** The version number part of a label: "2.0.5 · Schedules - edits" → "2.0.5". */
 export function versionLabelBase(label: string | null | undefined) {
   const trimmed = (label ?? "").trim();

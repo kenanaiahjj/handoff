@@ -1,3 +1,9 @@
+import {
+  finalizeVersionLabel,
+  versionLabelMaxLength,
+  versionLabelSeparator,
+  versionNumberOnly,
+} from "../../../apps/web/src/lib/version-label";
 import { isPluginOutdated, pluginVersionUrl } from "./plugin-version";
 import {
   connectPageUrl,
@@ -1598,8 +1604,13 @@ const handoffSelect = document.querySelector<HTMLSelectElement>("#target-handoff
 const newHandoffField = document.querySelector<HTMLElement>("#new-handoff-field")!;
 const newHandoffNameInput = document.querySelector<HTMLInputElement>("#new-handoff-name")!;
 const versionInput = document.querySelector<HTMLInputElement>("#target-version")!;
-const versionHelp = document.querySelector<HTMLElement>("#target-version-help")!;
+const versionNameInput = document.querySelector<HTMLInputElement>("#target-version-name")!;
+const versionSavedAs = document.querySelector<HTMLElement>("#version-saved-as")!;
+const versionLatest = document.querySelector<HTMLElement>("#version-latest")!;
 const releaseNoteInput = document.querySelector<HTMLTextAreaElement>("#target-release-note")!;
+const releaseNoteField = document.querySelector<HTMLElement>("#release-note-field")!;
+const addReleaseNoteButton = document.querySelector<HTMLButtonElement>("#add-release-note")!;
+const removeReleaseNoteButton = document.querySelector<HTMLButtonElement>("#remove-release-note")!;
 const targetsMessage = document.querySelector<HTMLElement>("#targets-message")!;
 const tokenFallback = document.querySelector<HTMLDetailsElement>("#token-fallback")!;
 const tokenFallbackHint = document.querySelector<HTMLElement>("#token-fallback-hint")!;
@@ -1822,8 +1833,32 @@ function renderVersionSuggestion() {
   newHandoffField.hidden = !isNew;
   const suggestion = handoff?.suggestedVersion || "1.0";
   if (!versionEdited) versionInput.value = suggestion;
-  versionHelp.textContent = handoff?.latestVersionLabel ? `Latest is ${handoff.latestVersionLabel}.` : isNew ? "The first version of a new handoff." : "";
+  versionLatest.textContent = handoff?.latestVersionLabel ? `Latest ${handoff.latestVersionLabel}` : isNew ? "First version of a new handoff" : "";
+  versionLatest.title = handoff?.latestVersionLabel ?? "";
+  renderVersionPreview();
   refreshPrimaryAction();
+}
+
+/** Same as the app: a version number, plus an optional description saved after it ("2.0.6 · Added schedules"). */
+function composedVersionLabel() {
+  const number = versionInput.value.trim();
+  const name = versionNameInput.value.trim();
+  return finalizeVersionLabel(number && name ? `${number}${versionLabelSeparator}${name}` : number);
+}
+
+function renderVersionPreview() {
+  const nameMaxLength = Math.max(0, versionLabelMaxLength - versionInput.value.trim().length - versionLabelSeparator.length);
+  versionNameInput.maxLength = nameMaxLength;
+  versionNameInput.disabled = nameMaxLength === 0;
+  if (versionNameInput.value.length > nameMaxLength) versionNameInput.value = versionNameInput.value.slice(0, nameMaxLength);
+  const label = composedVersionLabel();
+  versionSavedAs.textContent = label || "—";
+  versionSavedAs.title = label;
+}
+
+function showReleaseNote(open: boolean) {
+  releaseNoteField.hidden = !open;
+  addReleaseNoteButton.hidden = open;
 }
 
 function selectedDestination(): CaptureDestination | null {
@@ -1877,7 +1912,7 @@ async function prepareSignedInCaptureToken() {
       projectId: destination.projectId,
       handoffId: isNew ? null : destination.handoffId,
       handoffName: isNew ? newHandoffNameInput.value.trim() : null,
-      versionLabel: versionInput.value.trim().replace(/\s*·\s*$/, ""),
+      versionLabel: composedVersionLabel(),
       releaseNote: releaseNoteInput.value.trim() || null,
     });
     tokenInput.value = session.token;
@@ -1900,7 +1935,9 @@ async function refreshTargetsAfterUpload(handoffId: string | null) {
     pluginMessage({ type: "destination-save", destination: savedDestination });
   }
   versionEdited = false;
+  versionNameInput.value = "";
   releaseNoteInput.value = "";
+  showReleaseNote(false);
   newHandoffNameInput.value = "";
   await loadTargets();
 }
@@ -1932,16 +1969,35 @@ handoffSelect.addEventListener("change", () => {
   destinationChanged();
 });
 versionInput.addEventListener("input", () => {
+  // Numbers only, like the app: a description goes in the field beside it.
+  const cleaned = versionNumberOnly(versionInput.value);
+  if (cleaned !== versionInput.value) {
+    const caret = versionNumberOnly(versionInput.value.slice(0, versionInput.selectionStart ?? versionInput.value.length)).length;
+    versionInput.value = cleaned;
+    versionInput.setSelectionRange(caret, caret);
+  }
   versionEdited = true;
+  renderVersionPreview();
   forgetSignedInSessionToken();
   refreshPrimaryAction();
 });
-for (const input of [newHandoffNameInput, releaseNoteInput]) {
+for (const input of [newHandoffNameInput, versionNameInput, releaseNoteInput]) {
   input.addEventListener("input", () => {
     forgetSignedInSessionToken();
+    if (input === versionNameInput) renderVersionPreview();
     refreshPrimaryAction();
   });
 }
+addReleaseNoteButton.addEventListener("click", () => {
+  showReleaseNote(true);
+  releaseNoteInput.focus();
+});
+removeReleaseNoteButton.addEventListener("click", () => {
+  releaseNoteInput.value = "";
+  showReleaseNote(false);
+  forgetSignedInSessionToken();
+  addReleaseNoteButton.focus();
+});
 
 // Start-up runs last, after every piece of state above exists.
 setBusy(false);

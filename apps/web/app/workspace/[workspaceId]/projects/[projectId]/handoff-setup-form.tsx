@@ -12,6 +12,7 @@ import {
   suggestedVersionNumber,
   versionLabelMaxLength,
   versionLabelSeparator,
+  versionNumberOnly,
 } from "@/src/lib/version-label";
 import { ReleaseNoteDialog } from "./release-note-dialog";
 
@@ -267,7 +268,8 @@ export function HandoffSetupForm({ input, mode }: {
     return () => controller.abort();
   }, [handoffId, input.initialHandoffId, input.latestVersionLabel, input.projectId, input.workspaceId]);
 
-  function updateVersionNumber(value: string) {
+  function updateVersionNumber(rawValue: string) {
+    const value = versionNumberOnly(rawValue);
     setPendingFinalizeUploadId(null);
     setVersionNumberInput(value);
     const nextNameMaxLength = Math.max(0, versionLabelMaxLength - value.trim().length - versionLabelSeparator.length);
@@ -576,6 +578,7 @@ export function HandoffSetupForm({ input, mode }: {
                   aria-describedby="setup-version-preview"
                   className={field + " tabular-nums"}
                   id="setup-version-number"
+                  inputMode="decimal"
                   maxLength={versionLabelMaxLength}
                   name="versionNumber"
                   onChange={(event) => updateVersionNumber(event.target.value)}

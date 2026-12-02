@@ -8,6 +8,7 @@ import {
   suggestedVersionNumber,
   versionLabelBase,
   versionLabelStart,
+  versionNumberOnly,
 } from "./version-label.ts";
 
 test("versionLabelBase keeps the version number and drops the sub-version", () => {
@@ -68,4 +69,10 @@ test("suggestedVersionNumber bumps the leading version number and ignores traili
   assert.equal(suggestedVersionNumber("Sprint 4"), "Sprint 5");
   assert.equal(suggestedVersionNumber("Final"), "");
   assert.equal(suggestedVersionNumber(null), "");
+});
+
+test("a version number keeps only digits and dots", () => {
+  assert.equal(versionNumberOnly("2.0.5 adasdsa"), "2.0.5");
+  assert.equal(versionNumberOnly("2.0.6"), "2.0.6");
+  assert.equal(versionNumberOnly("v1.10 "), "1.10");
 });

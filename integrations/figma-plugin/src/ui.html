@@ -230,6 +230,21 @@
       .selection-info.is-empty::before { background: var(--foreground-subtle); opacity: .5; }
       .selection-info:empty { display: none; }
       .check-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 12px; cursor: pointer; }
+      .version-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; align-items: start; }
+      .tabular { font-variant-numeric: tabular-nums; }
+      .version-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; margin: 6px 0 0; font-size: 11px; color: var(--foreground-subtle); }
+      .version-saved { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .version-saved strong { font-weight: 500; color: var(--foreground-muted); }
+      .version-latest { margin-left: auto; max-width: 100%; min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+      .version-latest:empty { display: none; }
+      button.release-note-add { display: flex; align-items: center; justify-content: flex-start; font-weight: 400; gap: 8px; width: 100%; height: 40px; margin-top: 12px; padding: 0 12px; border: 1px dashed rgb(255 255 255 / 0.12); border-radius: 9px; background: transparent; color: var(--foreground-muted); font: inherit; font-size: 12.5px; font-weight: 400; text-align: left; cursor: pointer; transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out); }
+      button.release-note-add:hover:not(:disabled) { border-color: rgb(255 255 255 / 0.2); background: rgb(255 255 255 / 0.025); color: var(--foreground); }
+      .release-note-add svg { width: 14px; height: 14px; color: var(--foreground-subtle); flex: none; }
+      .release-note-add .optional { margin-left: auto; font-size: 11px; }
+      .release-note-field { margin-top: 12px; }
+      .release-note-head { display: flex; align-items: center; justify-content: space-between; }
+      button.text-button { min-height: 0; font-weight: 400; padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--foreground-subtle); font: inherit; font-size: 12px; font-weight: 400; cursor: pointer; }
+      button.text-button:hover:not(:disabled) { background: rgb(255 255 255 / 0.06); color: var(--foreground); }
 </style>
   </head>
   <body>
@@ -292,17 +307,32 @@
               <label for="new-handoff-name">New handoff name</label>
               <input id="new-handoff-name" type="text" maxlength="100" autocomplete="off" placeholder="e.g. Checkout flow" />
             </div>
-            <div class="row">
+            <div class="version-row">
               <div class="field">
                 <label for="target-version">Version</label>
-                <input id="target-version" type="text" maxlength="80" autocomplete="off" spellcheck="false" aria-describedby="target-version-help" />
+                <input id="target-version" class="tabular" type="text" inputmode="decimal" maxlength="80" autocomplete="off" spellcheck="false" placeholder="1.0.0" aria-describedby="target-version-help" />
               </div>
               <div class="field">
-                <label for="target-release-note">Release note <span class="optional">optional</span></label>
-                <textarea id="target-release-note" rows="1" maxlength="4000" placeholder="What changed"></textarea>
+                <label for="target-version-name">Description <span class="optional">(optional)</span></label>
+                <input id="target-version-name" type="text" maxlength="77" autocomplete="off" placeholder="Added schedules" aria-describedby="target-version-help" />
               </div>
             </div>
-            <p id="target-version-help" class="hint"></p>
+            <p id="target-version-help" class="version-preview">
+              <span class="version-saved">Saved as <strong id="version-saved-as">—</strong></span>
+              <span id="version-latest" class="version-latest"></span>
+            </p>
+            <button id="add-release-note" class="release-note-add" type="button">
+              <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
+              Add a release note
+              <span class="optional">Optional</span>
+            </button>
+            <div id="release-note-field" class="field release-note-field" hidden>
+              <div class="release-note-head">
+                <label for="target-release-note">Release note</label>
+                <button id="remove-release-note" class="text-button" type="button">Remove<span class="sr-only"> release note</span></button>
+              </div>
+              <textarea id="target-release-note" rows="3" maxlength="4000" placeholder="What changed in this version"></textarea>
+            </div>
             <p id="targets-message" class="hint" role="status" aria-live="polite"></p>
           </div>
         </div>
@@ -324,10 +354,10 @@
         <div class="field">
           <label for="capture-scope" class="sr-only">Capture scope</label>
           <select id="capture-scope" aria-describedby="scope-help">
-            <option value="selected">Selection</option>
-            <option value="page-merge">This page · keep other screens</option>
-            <option value="page">This page · replace all screens</option>
-            <option value="file">Entire file (all pages)</option>
+            <option value="selected">Selection · frames or sections you pick</option>
+            <option value="page-merge">Merge page · add and update its screens</option>
+            <option value="page">Replace with page · only this page’s screens</option>
+            <option value="file">Entire file · every page</option>
           </select>
           <p id="selection-info" class="selection-info" aria-live="polite"></p>
           <p id="scope-help" class="hint">Captures the frames you select. A section replaces that section in Handoff.</p>
