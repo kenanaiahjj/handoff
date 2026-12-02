@@ -17,8 +17,9 @@ function FolderMark({ src, name }: { src?: string | null; name: string }) {
 }
 
 /**
- * A project drawn as a closed folder in its colour, with the project's logo on the frosted front,
- * who works in it and when it last changed. Hovering lifts the front a little.
+ * A project drawn as a closed folder in its colour. The frosted front holds the project's logo and
+ * any news in its top corners, who works in it and when it last changed in its bottom ones.
+ * Hovering lifts the folder and tips the front open a little.
  */
 export function ProjectFolder({ href, name, meta, theme, logo, contributors, updatedAt, badge, actions, chip }: {
   href: string;
@@ -36,22 +37,27 @@ export function ProjectFolder({ href, name, meta, theme, logo, contributors, upd
   /** Replaces the updated chip, such as "Sample". */
   chip?: ReactNode;
 }) {
-  const updated = chip ?? (updatedAt ? <span className="folder-chip"><span className="folder-chip-word">Updated </span><LocalTime format="ago" iso={updatedAt} /></span> : null);
+  const updated = chip ?? (updatedAt
+    ? <span className="folder-chip"><span className="folder-chip-word">Updated&nbsp;</span><LocalTime format="ago" iso={updatedAt} /></span>
+    : <span className="folder-chip" data-tone="quiet">Empty</span>);
   return (
     <article className="folder-card group" data-theme={theme}>
       <div aria-hidden="true" className="folder-art">
         <span className="folder-back" />
         <span className="folder-front">
           <span className="folder-front-sheen" />
-          {badge ? <span className="folder-badge">{badge}</span> : null}
-          <FolderMark name={name} src={logo} />
-          <span className="folder-front-row">
+          <span className="folder-front-lip" />
+          {/* Four corners with the same margins: logo and news on top, people and time below. */}
+          <span className="folder-front-row folder-front-top">
+            <FolderMark name={name} src={logo} />
+            {badge ? <span className="folder-badge">{badge}</span> : null}
+          </span>
+          <span className="folder-front-row folder-front-bottom">
             {contributors.length ? (
               <span className="folder-faces">
                 {contributors.map((person) => <Avatar className="folder-face" key={person.name} name={person.name} size={30} src={person.image} />)}
               </span>
-            ) : null}
-            <span className="folder-row-gap" />
+            ) : <span />}
             {updated}
           </span>
         </span>

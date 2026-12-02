@@ -13,12 +13,14 @@ type ProjectActionsProps = {
   /** Where to go after deleting when the project's own page is open. */
   afterDeleteHref: string;
   align?: "start" | "end";
-  /** The folder's current colour; the menu then offers the others. */
-  folderColor?: FolderTheme;
+  /** The colour someone picked for the folder, or null when it follows the logo (Auto). */
+  folderColor?: FolderTheme | null;
+  /** The colour Auto gives: the logo's, or the default. Passing it shows the colour picker. */
+  autoColor?: FolderTheme;
 };
 
 /** Owners and designers: a "…" menu to recolour, rename or delete a project. */
-export function ProjectActions({ workspaceId, projectId, projectName, handoffCount, afterDeleteHref, align = "end", folderColor }: ProjectActionsProps) {
+export function ProjectActions({ workspaceId, projectId, projectName, handoffCount, afterDeleteHref, align = "end", folderColor = null, autoColor }: ProjectActionsProps) {
   const router = useRouter();
   const { confirm, dialog } = useConfirm();
   const [open, setOpen] = useState(false);
@@ -72,7 +74,7 @@ export function ProjectActions({ workspaceId, projectId, projectName, handoffCou
     }
   }
 
-  async function recolor(next: FolderTheme) {
+  async function recolor(next: FolderTheme | null) {
     if (next === color) return;
     const previous = color;
     setColor(next);
@@ -125,7 +127,7 @@ export function ProjectActions({ workspaceId, projectId, projectName, handoffCou
         className="grid size-8 place-items-center rounded-control text-foreground-subtle transition-colors hover:bg-white/[0.07] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
         disabled={pending}
         onClick={() => setOpen((value) => !value)}
-        title={folderColor ? "Colour, rename or delete" : "Rename or delete"}
+        title={autoColor ? "Colour, rename or delete" : "Rename or delete"}
         type="button"
       >
         {pending ? (
@@ -135,11 +137,22 @@ export function ProjectActions({ workspaceId, projectId, projectName, handoffCou
         )}
       </button>
       {open ? (
-        <div className={"dial-popover absolute top-9 z-30 p-1 " + (folderColor ? "w-[212px] " : "w-44 ") + (align === "end" ? "right-0" : "left-0")} role="menu">
-          {folderColor ? (
+        <div className={"dial-popover absolute top-9 z-30 p-1 " + (autoColor ? "w-[212px] " : "w-44 ") + (align === "end" ? "right-0" : "left-0")} role="menu">
+          {autoColor ? (
             <div className="folder-colors" role="group" aria-label="Folder colour">
               <p className="folder-colors-label">Folder colour</p>
               <div className="folder-colors-grid">
+                <button
+                  aria-checked={color === null}
+                  aria-label="Auto, from the logo"
+                  className="folder-color-swatch"
+                  data-auto=""
+                  data-theme={autoColor}
+                  onClick={() => void recolor(null)}
+                  role="menuitemradio"
+                  title="Auto (from the logo)"
+                  type="button"
+                ><span aria-hidden="true">A</span></button>
                 {folderThemes.map((theme) => (
                   <button
                     aria-checked={theme === color}

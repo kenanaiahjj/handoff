@@ -8,7 +8,7 @@ import { managerRoles, requireWorkspaceRole, WorkspaceAccessError } from "@/src/
 type ProjectRoute = { params: Promise<{ workspaceId: string; projectId: string }> };
 
 const renameSchema = z.object({ name: z.string().trim().min(1).max(80) });
-const colorSchema = z.object({ folderColor: z.enum(folderThemes) });
+const colorSchema = z.object({ folderColor: z.enum(folderThemes).nullable() });
 
 function accessError(error: unknown) {
   if (error instanceof WorkspaceAccessError) return Response.json({ error: error.message }, { status: error.status });

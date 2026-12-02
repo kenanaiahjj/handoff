@@ -3,7 +3,7 @@ import { ProjectActions } from "@/src/components/shell/ProjectActions";
 import { CreateProjectForm } from "../workspace-actions";
 import { NewVersionBadge } from "@/src/components/shell/NewVersionBadge";
 import { ProjectFolder } from "@/src/components/shell/ProjectFolder";
-import { folderThemeFor } from "@/src/components/shell/folder-theme";
+import { folderThemeFor, isFolderTheme } from "@/src/components/shell/folder-theme";
 import { ProjectPinButton } from "@/src/components/shell/ProjectPinButton";
 import { PanelDialog } from "@/src/components/shell/PanelDialog";
 import { ProjectGrid } from "@/src/components/shell/ProjectGrid";
@@ -93,7 +93,7 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
               <ProjectFolder
                 actions={<>
                   <ProjectPinButton pinned={pinned.has(project.id)} projectId={project.id} projectName={project.name} />
-                  {canManage ? <ProjectActions afterDeleteHref={`/workspace`} folderColor={folderThemeFor(project.id, project.folderColor, project.handoffCount === 0, logoThemes[project.id])} handoffCount={project.handoffCount} projectId={project.id} projectName={project.name} workspaceId={workspaceId} /> : null}
+                  {canManage ? <ProjectActions afterDeleteHref={`/workspace`} autoColor={folderThemeFor(project.id, null, project.handoffCount === 0, logoThemes[project.id])} folderColor={isFolderTheme(project.folderColor) ? project.folderColor : null} handoffCount={project.handoffCount} projectId={project.id} projectName={project.name} workspaceId={workspaceId} /> : null}
                 </>}
                 badge={newCounts[project.id] ? <NewVersionBadge label={newCounts[project.id] === 1 ? "1 new version" : `${newCounts[project.id]} new versions`} /> : null}
                 contributors={contributors.get(project.id) ?? []}

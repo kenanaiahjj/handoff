@@ -148,8 +148,8 @@ export async function renameProject(input: { workspaceId: string; projectId: str
   return result.changes > 0;
 }
 
-/** Sets the folder colour everyone in the workspace sees for this project. */
-export async function setProjectFolderColor(input: { workspaceId: string; projectId: string; folderColor: string }) {
+/** Sets the folder colour everyone in the workspace sees for this project; null goes back to the logo's colour. */
+export async function setProjectFolderColor(input: { workspaceId: string; projectId: string; folderColor: string | null }) {
   const result = (await getDatabase()
     .prepare("UPDATE project SET folder_color = ? WHERE id = ? AND workspace_id = ?")
     .run(input.folderColor, input.projectId, input.workspaceId));
