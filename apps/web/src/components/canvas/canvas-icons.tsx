@@ -69,3 +69,19 @@ export const PanelLeftIcon = (props: SVGProps<SVGSVGElement>) => (
 export const PanelRightIcon = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}><rect height="10" rx="1.5" width="12" x="2" y="3" /><path d="M10 3v10" /></Icon>
 );
+export const MeasureIcon = (props: SVGProps<SVGSVGElement>) => (
+  // A measured span with end caps.
+  <Icon {...props}><path d="M3 8h10M3 5.5v5M13 5.5v5M5.5 8v-1M8 8V6.5M10.5 8v-1" /></Icon>
+);
+export const RulerIcon = (props: SVGProps<SVGSVGElement>) => (
+  // The corner of two rulers.
+  <Icon {...props}><path d="M2.5 2.5h11v3h-8v8h-3v-11Z" /><path d="M8 2.5v1.5M10.7 2.5v1.5M2.5 8H4M2.5 10.7H4" /></Icon>
+);
+export const FlowIcon = (props: SVGProps<SVGSVGElement>) => (
+  // Two screens joined by an arrow.
+  <Icon {...props}><rect height="5" rx="1" width="4" x="1.8" y="2.5" /><rect height="5" rx="1" width="4" x="10.2" y="8.5" /><path d="M5.8 5c3 0 4.4.6 4.4 3.5m-1.6-1.2 1.6 1.4 1.4-1.6" /></Icon>
+);
+export const StampToolIcon = (props: SVGProps<SVGSVGElement>) => (
+  // A rubber stamp.
+  <Icon {...props}><path d="M6.3 7.5V5.8a1.7 1.7 0 1 1 3.4 0v1.7M3 10.2c0-1.5 1.2-2.7 2.7-2.7h4.6c1.5 0 2.7 1.2 2.7 2.7v.8H3v-.8ZM3.5 13.5h9" /></Icon>
+);

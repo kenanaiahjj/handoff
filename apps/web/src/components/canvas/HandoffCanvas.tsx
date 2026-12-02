@@ -22,9 +22,14 @@ import { McpConnectionPanel } from "./McpConnectionPanel";
 import { CanvasShortcuts } from "./CanvasShortcuts";
 import { PublishChangesDialog } from "./PublishChangesDialog";
 import { AddVersionButton } from "./AddVersionDialog";
-import { ChangesIcon, CommentIcon, CompareIcon, CursorIcon, GridIcon, HandIcon, InspectIcon, KeyboardIcon, MarqueeIcon, EyedropperIcon, PenIcon, MoreIcon, InfoIcon, NoteIcon, OutlineIcon, PanelLeftIcon, PanelRightIcon, VersionIcon } from "./canvas-icons";
+import { ChangesIcon, CommentIcon, CompareIcon, CursorIcon, GridIcon, HandIcon, InspectIcon, KeyboardIcon, MarqueeIcon, EyedropperIcon, PenIcon, MeasureIcon, RulerIcon, FlowIcon, StampToolIcon, MoreIcon, InfoIcon, NoteIcon, OutlineIcon, PanelLeftIcon, PanelRightIcon, VersionIcon } from "./canvas-icons";
 import { mergeMarqueeSelection } from "./canvas-marquee";
 import { ScreenSelectionBar } from "./ScreenSelectionBar";
+import { useCanvasMeasure } from "./useCanvasMeasure";
+import { useCanvasGuides } from "./useCanvasGuides";
+import { useCanvasFlows } from "./useCanvasFlows";
+import { useCanvasStamps } from "./useCanvasStamps";
+import { AssetBoxDock, AssetBoxProvider, screenAsset, type AssetBoxApi } from "./AssetBox";
 import { CopyNotice, showCopyNotice } from "./CopyNotice";
 import { copyScreensImage, renderPageArea, screenRect } from "./screen-image";
 import { CanvasContextMenu, menuIcons, type ContextMenuItem } from "./CanvasContextMenu";
@@ -209,6 +214,8 @@ function getFocusableElements(container: HTMLElement) {
   return Array.from(container.querySelectorAll<HTMLElement>(MOBILE_PANEL_FOCUSABLE_SELECTOR))
     .filter((element) => element.getClientRects().length > 0 && !element.closest("[hidden], [aria-hidden='true']"));
 }
+
+type CanvasToolName = "eyedropper" | "draw" | "measure" | "flow";
 
 export function HandoffCanvas({
   frames: framesProp,
@@ -580,9 +587,30 @@ export function HandoffCanvas({
   const selectedFrame = screens.find((frame) => frame.id === selectedFrameId) ?? null;
   // Picked screens still on the canvas, in page order (the order they export in).
   const selectedScreens = screenSelection.size ? canvasScreens.filter((frame) => screenSelection.has(frame.id)) : [];
-  // Tools that take the pointer over from pan and select: the eyedropper (E) and Draw (P).
-  const [canvasTool, setCanvasTool] = useState<"eyedropper" | "draw" | null>(null);
+  // Tools that take the pointer over from pan and select: the eyedropper (E), Draw (P), Measure (R) and Flow (F).
+  const [canvasTool, setCanvasTool] = useState<CanvasToolName | null>(null);
   const eyedropper = useCanvasEyedropper(canvasScreens, canvasTool === "eyedropper");
+  const measure = useCanvasMeasure(canvasScreens, canvasTool === "measure");
+  const [rulersVisible, setRulersVisible] = useState(false);
+  const guides = useCanvasGuides(handoffId, rulersVisible);
+  const handoffBase = `/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/handoffs/${encodeURIComponent(handoffId)}`;
+  const [flowsVisible, setFlowsVisible] = useState(true);
+  const flows = useCanvasFlows({
+    endpoint: `${handoffBase}/flows`,
+    screens: canvasScreens,
+    active: canvasTool === "flow",
+    visible: flowsVisible,
+    canEdit: metadata.canAnnotate,
+  });
+  const [stampsVisible, setStampsVisible] = useState(true);
+  const stamps = useCanvasStamps({
+    endpoint: commentsEndpoint.replace(/\/comments$/, "/stamps"),
+    screens: canvasScreens,
+    visible: stampsVisible,
+    selectedScreenId: selectedFrameId && selectedFrameId !== overviewCanvasFrameId ? selectedFrameId : null,
+    canStamp: metadata.canComment,
+  });
+  const assetBoxRef = useRef<AssetBoxApi | null>(null);
   const markup = useCanvasMarkup({
     handoffId,
     versionId: metadata.selectedVersionId,
@@ -637,14 +665,17 @@ export function HandoffCanvas({
   const { overlay: markupOverlay } = markup;
   const { overlay: eyedropperOverlay } = eyedropper;
   const { overlay: presenceOverlay } = presence;
+  const { overlay: measureOverlay } = measure;
+  const { overlay: flowsOverlay } = flows;
+  const { overlay: stampsOverlay } = stamps;
   const layerOverlay = useCallback((view: Parameters<typeof markupOverlay>[0]) => (
-    <>{markupOverlay(view)}{eyedropperOverlay(view)}{presenceOverlay(view)}</>
-  ), [eyedropperOverlay, markupOverlay, presenceOverlay]);
+    <>{flowsOverlay(view)}{stampsOverlay(view)}{markupOverlay(view)}{measureOverlay(view)}{eyedropperOverlay(view)}{presenceOverlay(view)}</>
+  ), [eyedropperOverlay, flowsOverlay, markupOverlay, measureOverlay, presenceOverlay, stampsOverlay]);
   const markupUndoRef = useRef(markup.undo);
   useEffect(() => {
     markupUndoRef.current = markup.undo;
   });
-  function chooseCanvasTool(tool: "eyedropper" | "draw") {
+  function chooseCanvasTool(tool: CanvasToolName) {
     setCommentMode(false);
     setAnnotationMode(false);
     setPendingPoint(null);
@@ -917,9 +948,27 @@ export function HandoffCanvas({
         return;
       }
       const modified = event.metaKey || event.ctrlKey || event.altKey;
-      if (!modified && !event.shiftKey && (event.key.toLowerCase() === "e" || event.key.toLowerCase() === "p")) {
+      if (!modified && !event.shiftKey && (event.key.toLowerCase() === "e" || event.key.toLowerCase() === "p" || event.key.toLowerCase() === "r")) {
         event.preventDefault();
-        chooseCanvasToolRef.current(event.key.toLowerCase() === "e" ? "eyedropper" : "draw");
+        chooseCanvasToolRef.current(({ e: "eyedropper", p: "draw", r: "measure" } as const)[event.key.toLowerCase() as "e" | "p" | "r"]);
+        return;
+      }
+      // Shift+R shows or hides the rulers.
+      if (!modified && event.shiftKey && event.key.toLowerCase() === "r") {
+        event.preventDefault();
+        setRulersVisible((current) => !current);
+        return;
+      }
+      // F draws flow arrows between screens (designers); B opens the asset box.
+      if (!modified && !event.shiftKey && event.key.toLowerCase() === "f" && metadata.canAnnotate) {
+        event.preventDefault();
+        setFlowsVisible(true);
+        chooseCanvasToolRef.current("flow");
+        return;
+      }
+      if (!modified && !event.shiftKey && event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        assetBoxRef.current?.toggleOpen();
         return;
       }
       if (!modified && event.key.toLowerCase() === "c" && metadata.canComment) {
@@ -1041,7 +1090,7 @@ export function HandoffCanvas({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeSearchIndex, canvasMode, canvasScreens, closeSearchPanel, copySearchHighlights, focusScreen, metadata.canComment, previewSearchResult, screens, searchOpen, searchResults, selectSearchResult, viewportControls]);
+  }, [activeSearchIndex, canvasMode, canvasScreens, closeSearchPanel, copySearchHighlights, focusScreen, metadata.canAnnotate, metadata.canComment, previewSearchResult, screens, searchOpen, searchResults, selectSearchResult, viewportControls]);
 
   // Pinch and Ctrl+scroll over the toolbar or side panels would zoom the whole page. The canvas
   // handles its own pinch (and marks the event), so everywhere else just swallow it.
@@ -1126,8 +1175,8 @@ export function HandoffCanvas({
   const copyImageRef = useRef<() => boolean>(() => false);
   // Delete or Backspace marks the selected screens for removal in the next version.
   const removeSelectedRef = useRef<() => boolean>(() => false);
-  const canvasToolRef = useRef<"eyedropper" | "draw" | null>(null);
-  const chooseCanvasToolRef = useRef<(tool: "eyedropper" | "draw") => void>(() => {});
+  const canvasToolRef = useRef<CanvasToolName | null>(null);
+  const chooseCanvasToolRef = useRef<(tool: CanvasToolName) => void>(() => {});
   // N and Shift+N step through the open comment threads (those the filter shows), zooming to each.
   const stepCommentRef = useRef<(direction: 1 | -1) => void>(() => {});
   // Back/forward through selections (⌘[ / ⌘]). Moving through history doesn't add to it.
@@ -1608,6 +1657,10 @@ export function HandoffCanvas({
         },
       });
     }
+    if (features.assetExport) {
+      const point = screenMenu?.point ?? null;
+      items.push({ label: several ? `Add ${group.length} screens to box` : "Add to asset box", icon: menuIcons.download, onSelect: () => assetBoxRef.current?.add(group.map(screenAsset), point) });
+    }
     if (canCompare && features.versionCompare && !several && frameStatuses[frameId] === "changed") {
       items.push({ kind: "separator" }, { label: "Compare before and after", icon: menuIcons.compare, onSelect: () => compareFrame(frameId) });
     }
@@ -1735,6 +1788,7 @@ export function HandoffCanvas({
   ].filter(Boolean);
 
   return (
+    <AssetBoxProvider apiRef={assetBoxRef} screens={screens} storageKey={`asbir-asset-box:${handoffId}:${metadata.selectedVersionId}`} zipName={metadata.handoffName}>
     <CommentMediaProvider endpoint={commentsEndpoint}>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface text-foreground">
       <header className="canvas-topbar relative z-20 flex min-h-12 min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border bg-surface px-2.5 py-1.5 text-foreground-muted lg:flex-nowrap lg:py-0">
@@ -2255,6 +2309,14 @@ export function HandoffCanvas({
             <button aria-pressed={canvasTool === "draw"} className="canvas-tool" onClick={() => chooseCanvasTool("draw")} title="Draw: private pen, highlighter and notes only you see, then snapshot to the clipboard (P)" type="button">
               <PenIcon /><span className="sr-only">Draw</span>
             </button>
+            <button aria-pressed={canvasTool === "measure"} className="canvas-tool" onClick={() => chooseCanvasTool("measure")} title="Measure: drag between two points for the distance; snaps to screen edges, Shift keeps it straight (R)" type="button">
+              <MeasureIcon /><span className="sr-only">Measure</span>
+            </button>
+            {metadata.canAnnotate ? (
+              <button aria-pressed={canvasTool === "flow"} className="canvas-tool" onClick={() => { setFlowsVisible(true); chooseCanvasTool("flow"); }} title="Flow: click a screen, then the screen it leads to, to draw an arrow everyone sees (F)" type="button">
+                <FlowIcon /><span className="sr-only">Flow</span>
+              </button>
+            ) : null}
           </div>
           <span aria-hidden="true" className="canvas-floatbar-divider" />
           <div aria-label="Overlays" className="canvas-toolgroup shrink-0" role="group">
@@ -2282,6 +2344,19 @@ export function HandoffCanvas({
             >
               <GridIcon /><span className="max-xl:sr-only">Grids</span>
             </button>
+            <button aria-pressed={rulersVisible} className="canvas-tool" onClick={() => setRulersVisible((current) => !current)} title="Rulers: drag a guide out of a ruler; guides are private to you (⇧R)" type="button">
+              <RulerIcon /><span className="sr-only">Rulers</span>
+            </button>
+            {flows.flowCount ? (
+              <button aria-pressed={flowsVisible} className="canvas-tool" onClick={() => { if (canvasTool === "flow") setCanvasTool(null); setFlowsVisible((current) => !current); }} title={`${flowsVisible ? "Hide" : "Show"} the flow arrows between screens`} type="button">
+                <FlowIcon /><span className="sr-only">Flow arrows</span><span className="canvas-tool-count">{flows.flowCount}</span>
+              </button>
+            ) : null}
+            {stamps.stampCount ? (
+              <button aria-pressed={stampsVisible} className="canvas-tool" onClick={() => setStampsVisible((current) => !current)} title={`${stampsVisible ? "Hide" : "Show"} the stamps on screens`} type="button">
+                <StampToolIcon /><span className="sr-only">Stamps</span><span className="canvas-tool-count">{stamps.stampCount}</span>
+              </button>
+            ) : null}
             {hasChangeHighlights ? (
               <button
                 aria-pressed={showChanges}
@@ -2340,8 +2415,9 @@ export function HandoffCanvas({
           overviewOrigin={overviewOrigin}
           onUserMove={followingUserId ? stopFollowing : undefined}
           interactionMode={removalSelecting ? "select" : canvasTool ? "view" : canvasMode}
-          pointerTool={canvasTool === "draw" ? markup.pointerTool : canvasTool === "eyedropper" ? eyedropper.pointerTool : null}
+          pointerTool={canvasTool === "draw" ? markup.pointerTool : canvasTool === "eyedropper" ? eyedropper.pointerTool : canvasTool === "measure" ? measure.pointerTool : canvasTool === "flow" ? flows.pointerTool : null}
           layerOverlay={layerOverlay}
+          viewOverlay={guides.overlay}
           onPointerPageMove={presence.onPointerPageMove}
           screens={canvasScreens}
           selectedScreenIds={removalSelecting ? undefined : screenSelection}
@@ -2445,6 +2521,7 @@ export function HandoffCanvas({
             zipName={metadata.handoffName + " screens"}
           />
         ) : null}
+        {features.assetExport ? <AssetBoxDock /> : null}
         </div>
         <aside
           aria-label="Handoff details"
@@ -2643,5 +2720,6 @@ export function HandoffCanvas({
       <CanvasTour canComment={metadata.canComment} canShare={Boolean(sharingEndpoint)} />
     </div>
     </CommentMediaProvider>
+    </AssetBoxProvider>
   );
 }

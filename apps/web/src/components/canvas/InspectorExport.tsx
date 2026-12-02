@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { showToast } from "@/src/components/shell/Toaster";
 import type { CanvasFrameOption } from "./FrameNavigator";
+import { elementAssetKey, screenAsset, screenAssetKey, useAssetBox } from "./AssetBox";
 
 type Format = "png" | "jpg" | "svg";
 /** In the screen's design units (Figma px), not image pixels. */
-type Area = { x: number; y: number; width: number; height: number };
+export type Area = { x: number; y: number; width: number; height: number };
 
 const SCALES = [1, 2, 3, 4] as const;
 
@@ -37,7 +38,7 @@ function loadImage(url: string) {
  * Draws part of the screen at the chosen scale. The image is drawn at the size of the whole screen times
  * the scale, so an SVG screen renders sharp at any scale and a raster one is resampled from its pixels.
  */
-async function renderRaster(frame: CanvasFrameOption, area: Area, scale: number, format: "png" | "jpg") {
+export async function renderRaster(frame: CanvasFrameOption, area: Area, scale: number, format: "png" | "jpg") {
   const objectUrl = URL.createObjectURL(await (await fetch(frame.imageSrc, { cache: "no-store" })).blob());
   try {
     const image = await loadImage(objectUrl);
@@ -77,6 +78,7 @@ async function exportFile(url: string, fileName: string) {
 export function InspectorExport({ frame, element }: {
   frame: CanvasFrameOption;
   element?: {
+    id?: string;
     name: string;
     bounds: { x: number | null; y: number | null; width: number | null; height: number | null };
     layerExport: { downloadUrl: string; fileName: string; contentType: "image/png" | "image/svg+xml" } | null;
@@ -100,6 +102,18 @@ export function InspectorExport({ frame, element }: {
   const baseName = safeName(scope === "element" ? element?.name ?? "element" : frame.name);
   const rasterArea = scope === "element" ? elementArea : { x: 0, y: 0, width: frame.sourceWidth, height: frame.sourceHeight };
   const suffix = activeScale === 1 ? "" : `@${activeScale}x`;
+  const box = useAssetBox();
+  const boxKey = scope === "element" && element?.id ? elementAssetKey(frame.id, element.id) : screenAssetKey(frame.id);
+  const inBox = box?.has(boxKey) ?? false;
+
+  function addToBox(origin: DOMRect) {
+    if (!box) return;
+    if (scope === "element" && element) {
+      box.add([{ key: boxKey, kind: "element", frameId: frame.id, name: element.name || "element", area: elementArea ?? undefined, layerExport: element.layerExport }], origin);
+    } else {
+      box.add([screenAsset(frame)], origin);
+    }
+  }
 
   async function run(format: Format) {
     setBusy(true);
@@ -187,6 +201,18 @@ export function InspectorExport({ frame, element }: {
           </button>
         ))}
       </div>
+      {box && (scope === "screen" || element?.id) ? (
+        <button
+          className="asset-add-button mt-1.5"
+          data-added={inBox || undefined}
+          onClick={(event) => (inBox ? box.toggleOpen() : addToBox(event.currentTarget.getBoundingClientRect()))}
+          title={inBox ? "Already in the asset box; click to open it (B)" : `Put ${scope === "element" ? "this element" : "this screen"} in the asset box to download with others`}
+          type="button"
+        >
+          <svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" viewBox="0 0 16 16"><path d="M2.5 6.5h11l-.9 6.2a1 1 0 0 1-1 .8H4.4a1 1 0 0 1-1-.8l-.9-6.2Z" /><path d="M2 4h12v2.5H2z" /></svg>
+          {inBox ? "In the asset box" : "Add to box"}
+        </button>
+      ) : null}
       {scales.length < SCALES.length ? <p className="mt-2 text-[11px] leading-4 text-foreground-subtle">This screen was captured at {Math.round(density * 10) / 10}x, so larger scales aren’t available.</p> : null}
       {error ? <p aria-live="assertive" className="mt-2 text-[11px] text-warning">{error}</p> : null}
     </section>

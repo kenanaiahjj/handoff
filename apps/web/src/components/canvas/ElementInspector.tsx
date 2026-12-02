@@ -558,6 +558,7 @@ export function ElementInspector({
 
           {canExport ? <InspectorExport
             element={{
+              id: selectedNode.sourceNodeId,
               name: selectedNode.name || "element",
               bounds: { x: selectedNode.bounds.x.value, y: selectedNode.bounds.y.value, width: selectedNode.bounds.width.value, height: selectedNode.bounds.height.value },
               layerExport,

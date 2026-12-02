@@ -6,6 +6,7 @@ import type { CanvasFrameOption } from "./FrameNavigator";
 import { download, safeName } from "./InspectorExport";
 import { screenExportFileNames, screenLinkLines } from "./screen-bulk-export";
 import { copyScreensImage } from "./screen-image";
+import { screenAsset, useAssetBox } from "./AssetBox";
 
 async function fetchImage(screen: CanvasFrameOption) {
   const response = await fetch(screen.imageSrc, { cache: "no-store" });
@@ -28,6 +29,7 @@ export function ScreenSelectionBar({ screens, allScreens, zipName, onClear, canE
   canCopyImage?: boolean;
 }) {
   const [exporting, setExporting] = useState(false);
+  const box = useAssetBox();
   const count = screens.length;
   const label = `${count} ${count === 1 ? "screen" : "screens"}`;
 
@@ -69,6 +71,9 @@ export function ScreenSelectionBar({ screens, allScreens, zipName, onClear, canE
       </button> : null}
       {canCopyImage ? <button className="canvas-tool" onClick={() => void copyScreensImage(screens, allScreens)} title={count === 1 ? "Copy this screen as an image (⌘C)" : "Copy the selected screens side by side as one image (⌘C)"} type="button">
         Copy image
+      </button> : null}
+      {box && canExport ? <button className="canvas-tool" onClick={(event) => box.add(screens.map(screenAsset), event.currentTarget.getBoundingClientRect())} title="Put the selected screens in the asset box (B)" type="button">
+        Add to box
       </button> : null}
       <button className="canvas-tool" onClick={copyLinks} title="Copy a link to each selected screen" type="button">
         Copy links

@@ -6,6 +6,7 @@ import { filterChangedFrames } from "./changed-frame-filter";
 import { comparisonFrameStatusLabel, comparisonFrameStatusShortLabel } from "./compare-presentation";
 import type { CanvasNodeSummary } from "./canvas-node-summary";
 import type { CanvasSection } from "./canvas-sections";
+import { assetDragType } from "./AssetBox";
 
 type CanvasFrameOption = {
   id: string;
@@ -234,6 +235,14 @@ export function FrameNavigator({
           aria-pressed={selected}
           className={"flex min-h-9 w-full items-center gap-2 rounded-control px-2.5 text-left text-[13px] font-medium transition-colors " + (multiSelected ? "bg-[#0d99ff]/15 text-foreground shadow-[inset_2px_0_0_#0d99ff] hover:bg-[#0d99ff]/20" : selected ? "bg-surface-strong text-foreground" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground")}
           data-multi-selected={multiSelected ? "" : undefined}
+          draggable={!selecting}
+          onDragStart={(event) => {
+            // Dragging one of several picked screens carries them all, for the asset box.
+            const ids = multiSelected && selectedScreenIds ? visibleFrames.filter((item) => selectedScreenIds.has(item.id)).map((item) => item.id) : [frame.id];
+            event.dataTransfer.setData(assetDragType, JSON.stringify(ids));
+            event.dataTransfer.setData("text/plain", ids.length > 1 ? `${ids.length} screens` : frame.name);
+            event.dataTransfer.effectAllowed = "copy";
+          }}
           onClick={(event) => {
             if (selecting) togglePicked(frame.id);
             else if (onPickScreen && (event.shiftKey || event.metaKey || event.ctrlKey)) onPickScreen(frame.id, true);

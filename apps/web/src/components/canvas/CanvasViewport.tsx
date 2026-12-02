@@ -101,6 +101,20 @@ export type CanvasViewportControls = {
 /** An area in Figma page units. */
 export type CanvasPageRect = { x: number; y: number; width: number; height: number };
 
+/**
+ * The view as screen space: how page units map to pixels in the canvas box, for things drawn at a
+ * fixed size over the canvas (rulers, guides) rather than inside the zoomed layer.
+ */
+export type CanvasScreenView = {
+  scale: number;
+  width: number;
+  height: number;
+  /** Page units → pixels from the canvas box's top-left. */
+  toScreen: (point: CanvasPagePoint) => CanvasPagePoint;
+  /** Pixels from the canvas box's top-left → page units. */
+  toPage: (point: CanvasPagePoint) => CanvasPagePoint;
+};
+
 type CanvasViewportProps = {
   frame: CanvasFrameOption;
   overviewOrigin: { sourceX: number; sourceY: number };
@@ -174,6 +188,8 @@ type CanvasViewportProps = {
   pointerTool?: CanvasPointerTool | null;
   /** Drawn on top of the screens, inside the zoomed layer (strokes, other people's cursors). */
   layerOverlay?: (view: CanvasLayerView) => ReactNode;
+  /** Drawn over the canvas box in screen pixels, on every pan and zoom (rulers and guides). */
+  viewOverlay?: (view: CanvasScreenView) => ReactNode;
   /** Where the pointer is on the page, for live presence; null when it leaves the canvas. */
   onPointerPageMove?: (point: CanvasPagePoint | null) => void;
 };
@@ -325,6 +341,7 @@ export function CanvasViewport({
   onCompareNode,
   pointerTool = null,
   layerOverlay,
+  viewOverlay,
   onPointerPageMove,
   onUserMove,
   onScreenContextMenu,
@@ -1478,6 +1495,19 @@ visibleOverlayNodes.map((node) => {
           {layerOverlayContent}
         </div>
         {sheetComments ? composePopover ?? threadPopover : null}
+        {viewOverlay && fitted ? viewOverlay({
+          scale: transform.scale,
+          width: viewportSize.width,
+          height: viewportSize.height,
+          toScreen: ({ x, y }) => ({
+            x: (x - frame.sourceX - frame.sourceWidth / 2) * transform.scale + transform.offsetX + viewportSize.width / 2,
+            y: (y - frame.sourceY - frame.sourceHeight / 2) * transform.scale + transform.offsetY + viewportSize.height / 2,
+          }),
+          toPage: ({ x, y }) => ({
+            x: (x - viewportSize.width / 2 - transform.offsetX) / transform.scale + frame.sourceWidth / 2 + frame.sourceX,
+            y: (y - viewportSize.height / 2 - transform.offsetY) / transform.scale + frame.sourceHeight / 2 + frame.sourceY,
+          }),
+        }) : null}
         <span aria-atomic="true" aria-live="polite" className="sr-only">{distanceAnnouncement}</span>
         {minimapVisible && fitted && frame.kind === "overview" && frame.exact && screens.length > 1 && screensRect ? (
           <CanvasMinimap
