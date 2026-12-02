@@ -69,31 +69,55 @@ export function NewVersionNotice({
     <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-0 z-[60] flex justify-center px-4 pt-[max(12px,env(safe-area-inset-top))]">
       <section
         aria-labelledby="new-version-notice-title"
-        className="pointer-events-auto flex w-full max-w-[460px] items-center gap-3 toast-surface rounded-[14px] py-2.5 pl-4 pr-2.5"
+        className="version-notice toast-surface pointer-events-auto flex w-full max-w-[420px] items-center gap-3 rounded-[16px] py-2 pl-2 pr-2"
+        key={latest.id}
         role="status"
       >
-        <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[var(--toast-brand)] shadow-[0_0_0_3px_rgb(227_161_58/0.18)]" />
-        <p className="min-w-0 flex-1 text-[13px] leading-5 text-foreground" id="new-version-notice-title">
-          New version published: <span className="font-semibold">{latest.versionLabel}</span>
-        </p>
+        <span aria-hidden="true" className="version-notice-glyph">
+          <svg fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.4" viewBox="0 0 16 16" width="16">
+            <path d="M8 2.25 13.75 5 8 7.75 2.25 5 8 2.25Z" />
+            <path d="m2.25 8 5.75 2.75L13.75 8" opacity="0.6" />
+            <path d="m2.25 11 5.75 2.75L13.75 11" opacity="0.35" />
+          </svg>
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13px] font-semibold leading-[18px] tracking-[-0.005em] text-[#f4f4f4]" id="new-version-notice-title">
+            New version available
+          </p>
+          <p className="truncate text-[12px] leading-4 text-white/50">
+            <span className="text-white/75">{latest.versionLabel}</span>
+            {publishedAgo(latest.createdAt) ? <> · {publishedAgo(latest.createdAt)}</> : null}
+          </p>
+        </div>
         <button
-          className="h-8 shrink-0 rounded-[9px] bg-[#ececec] px-3 text-[12px] font-semibold text-[#141414] transition-[background-color,transform] hover:bg-white active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60"
+          className="h-8 shrink-0 rounded-[10px] bg-[#f2f2f2] px-3.5 text-[12px] font-semibold text-[#141414] shadow-[inset_0_-1px_0_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.4)] transition-[background-color,transform] duration-150 hover:bg-white active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60"
           onClick={open}
           type="button"
         >
-          Open it
+          View
         </button>
+        <span aria-hidden="true" className="h-5 w-px shrink-0 bg-white/[0.08]" />
         <button
           aria-label="Dismiss"
-          className="grid size-8 shrink-0 place-items-center rounded-[8px] text-foreground-subtle transition-colors hover:bg-white/[0.06] hover:text-foreground"
+          className="grid size-8 shrink-0 place-items-center rounded-[10px] text-white/45 transition-colors hover:bg-white/[0.06] hover:text-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/60"
           onClick={() => setDismissedId(latest.id)}
           type="button"
         >
-          <svg aria-hidden="true" className="size-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" viewBox="0 0 16 16">
+          <svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" viewBox="0 0 16 16">
             <path d="m4 4 8 8M12 4l-8 8" />
           </svg>
         </button>
       </section>
     </div>
   );
+}
+
+/** "just now", "3 min ago", "2 h ago"; nothing for older or unparseable dates. */
+function publishedAgo(createdAt: string) {
+  const minutes = Math.round((Date.now() - new Date(createdAt).getTime()) / 60_000);
+  if (!Number.isFinite(minutes)) return null;
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+  return null;
 }
