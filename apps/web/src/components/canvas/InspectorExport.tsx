@@ -205,8 +205,8 @@ export function InspectorExport({ frame, element }: {
         <button
           className="asset-add-button mt-1.5"
           data-added={inBox || undefined}
-          onClick={(event) => (inBox ? box.toggleOpen() : addToBox(event.currentTarget.getBoundingClientRect()))}
-          title={inBox ? "Already in the asset box; click to open it (B)" : `Put ${scope === "element" ? "this element" : "this screen"} in the asset box to download with others`}
+          onClick={(event) => addToBox(event.currentTarget.getBoundingClientRect())}
+          title={inBox ? "Already in the asset box (B opens it)" : `Put ${scope === "element" ? "this element" : "this screen"} in the asset box to download with others`}
           type="button"
         >
           <svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" viewBox="0 0 16 16"><path d="M2.5 6.5h11l-.9 6.2a1 1 0 0 1-1 .8H4.4a1 1 0 0 1-1-.8l-.9-6.2Z" /><path d="M2 4h12v2.5H2z" /></svg>

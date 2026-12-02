@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { showToast } from "@/src/components/shell/Toaster";
+import { AssetCrate, CRATE_FRONT_TOP, CRATE_RIM } from "./AssetCrate";
 import type { CanvasFrameOption } from "./FrameNavigator";
 import { download, renderRaster, safeName, type Area } from "./InspectorExport";
 
@@ -105,7 +106,7 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
   const [open, setOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [over, setOver] = useState(false);
-  const [pop, setPop] = useState(0);
+  const [hovering, setHovering] = useState(false);
   const [format, setFormat] = useState<BoxFormat>("original");
   const [scale, setScale] = useState(2);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -135,6 +136,30 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
   const flyingRef = useRef(0);
   /** The space between the box's back wall and its glass front, where flying copies land. */
   const insideRef = useRef<HTMLSpanElement | null>(null);
+  const crateRef = useRef<HTMLSpanElement | null>(null);
+  /** A short bubble beside the box, such as "Already in the box". */
+  const [note, setNote] = useState<{ text: string; id: number } | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const say = useCallback((text: string, nope = false) => {
+    clearTimeout(noteTimer.current);
+    setNote({ text, id: Date.now() });
+    noteTimer.current = setTimeout(() => setNote(null), 2400);
+    // Shake its head: already have that one.
+    if (nope && !reducedMotion()) {
+      crateRef.current?.animate([
+        { transform: "translateX(0)" }, { transform: "translateX(-4px) rotate(-3deg)" }, { transform: "translateX(4px) rotate(3deg)" },
+        { transform: "translateX(-3px) rotate(-2deg)" }, { transform: "translateX(2px) rotate(1deg)" }, { transform: "translateX(0)" },
+      ], { duration: 420, easing: "ease-in-out" });
+    }
+  }, []);
+  useEffect(() => () => clearTimeout(noteTimer.current), []);
+  /** Something landed: the box squashes and springs back. */
+  const gulp = useCallback(() => {
+    if (reducedMotion()) return;
+    crateRef.current?.animate([
+      { transform: "scale(1)" }, { transform: "scale(1.1, 0.88)", offset: 0.3 }, { transform: "scale(0.96, 1.05)", offset: 0.62 }, { transform: "scale(1)" },
+    ], { duration: 440, easing: "cubic-bezier(0.3, 1.4, 0.5, 1)" });
+  }, []);
 
   /**
    * A copy of the screen lifts off where it sits on the canvas (or where it was added from), arcs
@@ -179,12 +204,12 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
       });
       return ghost;
     };
-    const small = 26 / Math.max(width, height);
+    const small = 24 / Math.max(width, height);
     const hoverScale = small * 1.1;
     const endHeight = height * small;
     const at = (x: number, y: number, scale: number, rotate: number) => `translate(${x}px, ${y}px) scale(${scale}) rotate(${rotate}deg)`;
-    // Over the box's open mouth, just above where the glass front starts.
-    const hoverAt = (rect: DOMRect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height * 0.42 - endHeight * 0.9 });
+    // Just above the middle of the box's open top.
+    const hoverAt = (rect: DOMRect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height * CRATE_RIM - endHeight * 0.75 });
     const target = hoverAt(box);
     const dx = target.x - from.x;
     const dy = target.y - from.y;
@@ -198,7 +223,7 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
       done = true;
       flyingRef.current = Math.max(0, flyingRef.current - 1);
       setInFlight(flyingRef.current);
-      if (!flyingRef.current) setPop((value) => value + 1);
+      if (!flyingRef.current) gulp();
     };
 
     // 1. The flight, drawn above everything so no panel or canvas edge clips it.
@@ -220,28 +245,30 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
       inside.appendChild(dropper);
       const drop = dropper.animate([
         { transform: at(0, 0, hoverScale, -3) },
-        { transform: at(0, endHeight * 1.5, small, 0) },
+        // Down past where the glass front starts, shrinking to fit, so it ends up wholly behind it.
+        { transform: at(0, (CRATE_FRONT_TOP - CRATE_RIM) * now.height + endHeight * 0.75 + endHeight * 0.36 + 1, small * 0.72, 0) },
       ], { duration: 220, easing: "cubic-bezier(0.55, 0, 0.8, 0.4)", fill: "both" });
       drop.onfinish = drop.oncancel = () => { dropper.remove(); land(); };
     };
     return true;
-  }, [byId]);
+  }, [byId, gulp]);
 
   const add = useCallback((incoming: AssetBoxItem[], origin: Origin = null) => {
     const current = itemsRef.current;
     const fresh = incoming.filter((item) => !current.some((existing) => existing.key === item.key));
     if (!fresh.length) {
-      showToast(incoming.length === 1 ? `“${incoming[0].name}” is already in the box` : "Those are already in the box");
-      setPop((value) => value + 1);
+      say(incoming.length === 1 ? `“${incoming[0].name}” is already in the box` : `All ${incoming.length} are already in the box`, true);
       return;
     }
+    const already = incoming.length - fresh.length;
+    if (already) say(`Added ${fresh.length} · ${already} ${already === 1 ? "was" : "were"} already in the box`);
     commit([...current, ...fresh]);
     // The dock may only appear with this first item: measure it once it has laid out.
     requestAnimationFrame(() => {
       const flew = fresh.slice(0, 8).map((item, index) => fly(item, origin, index * 70)).some(Boolean);
-      if (!flew) setPop((value) => value + 1);
+      if (!flew) gulp();
     });
-  }, [commit, fly]);
+  }, [commit, fly, gulp, say]);
 
   const remove = useCallback((key: string) => commit(itemsRef.current.filter((item) => item.key !== key)), [commit]);
   const toggleOpen = useCallback(() => setOpen((value) => !value), []);
@@ -440,10 +467,10 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
           className="asset-box-dock"
           data-dragging={dragging || undefined}
           data-over={over || undefined}
-          key={`dock-${pop}`}
-          data-pop={pop && !inFlight ? "" : undefined}
           data-receiving={inFlight ? "" : undefined}
           onClick={toggleOpen}
+          onPointerEnter={() => setHovering(true)}
+          onPointerLeave={() => setHovering(false)}
           onDragLeave={() => setOver(false)}
           onDragOver={(event) => {
             if (!event.dataTransfer.types.includes(assetDragType)) return;
@@ -469,19 +496,13 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
           title={dragging ? "Drop to add to the box" : "Asset box (B)"}
           type="button"
         >
-          {/* A glass box like the folders: back wall, lid, the space inside, then the frosted front. */}
-          <span aria-hidden="true" className="asset-crate" data-open={dragging || over || inFlight > 0 || undefined}>
-            <span className="asset-crate-back" />
-            <span className="asset-crate-lid" />
-            <span className="asset-crate-inside" ref={insideRef} />
-            <span className="asset-crate-front">
-              <span className="asset-crate-sheen" />
-              <span className="asset-crate-handle" />
-            </span>
-          </span>
-          {count ? <span className="asset-box-count">{count}</span> : null}
+          <AssetCrate crateRef={crateRef} insideRef={insideRef} open={dragging || over || inFlight > 0} peek={hovering} />
+          {count ? <span className="asset-box-count" key={count}>{count}</span> : null}
           {dragging ? <span className="asset-box-droplabel">{over ? "Let go to add" : "Drop here"}</span> : null}
         </button>
+        <span aria-live="polite" className="asset-box-note-slot" role="status">
+          {note && !dragging ? <span className="asset-box-note" key={note.id}>{note.text}</span> : null}
+        </span>
       </div>
   );
 
