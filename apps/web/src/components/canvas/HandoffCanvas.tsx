@@ -22,13 +22,12 @@ import { McpConnectionPanel } from "./McpConnectionPanel";
 import { CanvasShortcuts } from "./CanvasShortcuts";
 import { PublishChangesDialog } from "./PublishChangesDialog";
 import { AddVersionButton } from "./AddVersionDialog";
-import { ChangesIcon, CommentIcon, CompareIcon, CursorIcon, GridIcon, HandIcon, InspectIcon, KeyboardIcon, MarqueeIcon, EyedropperIcon, PenIcon, MeasureIcon, RulerIcon, FlowIcon, StampToolIcon, MoreIcon, InfoIcon, NoteIcon, OutlineIcon, PanelLeftIcon, PanelRightIcon, VersionIcon } from "./canvas-icons";
+import { ChangesIcon, CommentIcon, CompareIcon, CursorIcon, GridIcon, HandIcon, InspectIcon, KeyboardIcon, MarqueeIcon, EyedropperIcon, PenIcon, MeasureIcon, RulerIcon, FlowIcon, MoreIcon, InfoIcon, NoteIcon, OutlineIcon, PanelLeftIcon, PanelRightIcon, VersionIcon } from "./canvas-icons";
 import { mergeMarqueeSelection } from "./canvas-marquee";
 import { ScreenSelectionBar } from "./ScreenSelectionBar";
 import { useCanvasMeasure } from "./useCanvasMeasure";
 import { useCanvasGuides } from "./useCanvasGuides";
 import { useCanvasFlows } from "./useCanvasFlows";
-import { useCanvasStamps } from "./useCanvasStamps";
 import { AssetBoxDock, AssetBoxProvider, screenAsset, type AssetBoxApi } from "./AssetBox";
 import { CopyNotice, showCopyNotice } from "./CopyNotice";
 import { copyScreensImage, renderPageArea, screenRect } from "./screen-image";
@@ -608,14 +607,6 @@ export function HandoffCanvas({
     visible: flowsVisible,
     canEdit: metadata.canAnnotate,
   });
-  const [stampsVisible, setStampsVisible] = useState(true);
-  const stamps = useCanvasStamps({
-    endpoint: commentsEndpoint.replace(/\/comments$/, "/stamps"),
-    screens: canvasScreens,
-    visible: stampsVisible,
-    selectedScreenId: selectedFrameId && selectedFrameId !== overviewCanvasFrameId ? selectedFrameId : null,
-    canStamp: metadata.canComment,
-  });
   const assetBoxRef = useRef<AssetBoxApi | null>(null);
   const markup = useCanvasMarkup({
     handoffId,
@@ -673,10 +664,9 @@ export function HandoffCanvas({
   const { overlay: presenceOverlay } = presence;
   const { overlay: measureOverlay } = measure;
   const { overlay: flowsOverlay } = flows;
-  const { overlay: stampsOverlay } = stamps;
   const layerOverlay = useCallback((view: Parameters<typeof markupOverlay>[0]) => (
-    <>{flowsOverlay(view)}{stampsOverlay(view)}{markupOverlay(view)}{measureOverlay(view)}{eyedropperOverlay(view)}{presenceOverlay(view)}</>
-  ), [eyedropperOverlay, flowsOverlay, markupOverlay, measureOverlay, presenceOverlay, stampsOverlay]);
+    <>{flowsOverlay(view)}{markupOverlay(view)}{measureOverlay(view)}{eyedropperOverlay(view)}{presenceOverlay(view)}</>
+  ), [eyedropperOverlay, flowsOverlay, markupOverlay, measureOverlay, presenceOverlay]);
   const markupUndoRef = useRef(markup.undo);
   useEffect(() => {
     markupUndoRef.current = markup.undo;
@@ -2378,11 +2368,6 @@ export function HandoffCanvas({
             {flows.flowCount ? (
               <button aria-pressed={flowsVisible} className="canvas-tool" onClick={() => { if (canvasTool === "flow") setCanvasTool(null); setFlowsVisible((current) => !current); }} title={`${flowsVisible ? "Hide" : "Show"} the flow arrows between screens`} type="button">
                 <FlowIcon /><span className="sr-only">Flow arrows</span><span className="canvas-tool-count">{flows.flowCount}</span>
-              </button>
-            ) : null}
-            {stamps.stampCount ? (
-              <button aria-pressed={stampsVisible} className="canvas-tool" onClick={() => setStampsVisible((current) => !current)} title={`${stampsVisible ? "Hide" : "Show"} the stamps on screens`} type="button">
-                <StampToolIcon /><span className="sr-only">Stamps</span><span className="canvas-tool-count">{stamps.stampCount}</span>
               </button>
             ) : null}
             {hasChangeHighlights ? (

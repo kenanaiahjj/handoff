@@ -81,7 +81,3 @@ export const FlowIcon = (props: SVGProps<SVGSVGElement>) => (
   // Two screens joined by an arrow.
   <Icon {...props}><rect height="5" rx="1" width="4" x="1.8" y="2.5" /><rect height="5" rx="1" width="4" x="10.2" y="8.5" /><path d="M5.8 5c3 0 4.4.6 4.4 3.5m-1.6-1.2 1.6 1.4 1.4-1.6" /></Icon>
 );
-export const StampToolIcon = (props: SVGProps<SVGSVGElement>) => (
-  // A rubber stamp.
-  <Icon {...props}><path d="M6.3 7.5V5.8a1.7 1.7 0 1 1 3.4 0v1.7M3 10.2c0-1.5 1.2-2.7 2.7-2.7h4.6c1.5 0 2.7 1.2 2.7 2.7v.8H3v-.8ZM3.5 13.5h9" /></Icon>
-);
