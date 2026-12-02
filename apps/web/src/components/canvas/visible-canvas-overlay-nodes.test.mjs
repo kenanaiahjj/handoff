@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getVisibleCanvasOverlayNodes } from "./visible-canvas-overlay-nodes.ts";
+import { getVisibleCanvasOverlayNodes, pickNodeAtPoint } from "./visible-canvas-overlay-nodes.ts";
 
 function measurement(value, sourceProperty) {
   return { value, unit: "px", provenance: "source", sourceProperty };
@@ -102,4 +102,24 @@ test("a margin keeps targets just past the viewport edge, so panning a little ne
   assert.deepEqual(padded, { left: 75, right: 225, top: 75, bottom: 225 });
   assert.equal(regionContains(padded, visibleCanvasRegion({ ...base, offsetX: -20 })), true);
   assert.equal(regionContains(padded, visibleCanvasRegion({ ...base, offsetX: -30 })), false);
+});
+
+test("a click picks the coin under the pointer, not the card or pattern drawn over it", () => {
+  // The wallet card, its two coins, and a dotted pattern laid over the whole card (drawn last).
+  const nodes = [
+    node("wallet-card", 0, 0, 400, 120),
+    node("gold-coin", 10, 30, 40, 40),
+    node("purple-coin", 210, 30, 40, 40),
+    node("dot-pattern", 0, 0, 400, 120),
+  ];
+  assert.equal(pickNodeAtPoint(nodes, 30, 50)?.sourceNodeId, "gold-coin");
+  assert.equal(pickNodeAtPoint(nodes, 230, 50)?.sourceNodeId, "purple-coin");
+  // Between the coins only the card and its pattern are under the pointer; the later one wins the tie.
+  assert.equal(pickNodeAtPoint(nodes, 150, 10)?.sourceNodeId, "dot-pattern");
+  assert.equal(pickNodeAtPoint(nodes, 500, 500), null);
+});
+
+test("hidden or unmeasured layers are never picked", () => {
+  const nodes = [node("card", 0, 0, 100, 100), node("hidden-badge", 10, 10, 20, 20, false), node("no-size", 10, 10, null, null)];
+  assert.equal(pickNodeAtPoint(nodes, 15, 15)?.sourceNodeId, "card");
 });

@@ -7,7 +7,7 @@ import type { CanvasFrameChangeStatus, CanvasFrameOption, CanvasOverlayNode } fr
 import { glideMs, useCanvasViewport } from "./useCanvasViewport";
 import { attachCanvasWheelZoom } from "./canvas-wheel-zoom";
 import { getCanvasImageRenderPlan } from "./canvas-image-plan";
-import { getVisibleCanvasOverlayNodes, regionContains, visibleCanvasRegion, type CanvasRegion } from "./visible-canvas-overlay-nodes";
+import { getVisibleCanvasOverlayNodes, pickNodeAtPoint, regionContains, visibleCanvasRegion, type CanvasRegion } from "./visible-canvas-overlay-nodes";
 import { canvasAnchorAtPoint, canvasAnchorToViewportPoint } from "./canvas-anchor";
 import { CommentPin, type HandoffComment } from "../comments/CommentPin";
 import type { PendingCommentPoint } from "../comments/CommentThread";
@@ -1241,6 +1241,17 @@ commentPins.map(({ comment, index }) => (
     }</>
   ), [commentPins, inverseScale, onSelectComment, selectedCommentId]);
 
+  // A click or hover means the smallest layer under the pointer, not whichever box is drawn on top,
+  // so layers covered by a pattern or a parent card (or too small to get their own box) can be picked.
+  const nodeUnderPointer = useCallback((event: { clientX: number; clientY: number; currentTarget: Element }, box: CanvasOverlayNode) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const { x, y, width, height } = { x: box.bounds.x.value, y: box.bounds.y.value, width: box.bounds.width.value, height: box.bounds.height.value };
+    if (x === null || y === null || !width || !height || !rect.width || !rect.height) return box.sourceNodeId;
+    const pointX = x + ((event.clientX - rect.left) / rect.width) * width;
+    const pointY = y + ((event.clientY - rect.top) / rect.height) * height;
+    return pickNodeAtPoint(overlayNodes, pointX, pointY)?.sourceNodeId ?? box.sourceNodeId;
+  }, [overlayNodes]);
+
   const overlayButtonsLayer = useMemo(() => (
     <>{
 visibleOverlayNodes.map((node) => {
@@ -1266,23 +1277,28 @@ visibleOverlayNodes.map((node) => {
                     return;
                   }
                   if (commentMode || annotationMode) return;
-                  if (event.altKey && selectedNodeId && selectedNodeId !== node.sourceNodeId) {
+                  const pickedId = nodeUnderPointer(event, node);
+                  if (event.altKey && selectedNodeId && selectedNodeId !== pickedId) {
                     // Keep this measurement on the canvas.
-                    const pair: [string, string] = [selectedNodeId, node.sourceNodeId];
+                    const pair: [string, string] = [selectedNodeId, pickedId];
                     setPinnedPairs((current) => current.some(([a, b]) => (a === pair[0] && b === pair[1]) || (a === pair[1] && b === pair[0])) ? current : [...current, pair]);
                     return;
                   }
                   if (event.shiftKey && onCompareNode) {
-                    onCompareNode(node.sourceNodeId);
+                    onCompareNode(pickedId);
                     return;
                   }
-                  onSelectNode(node.sourceNodeId);
+                  onSelectNode(pickedId);
                 }}
                 onDoubleClick={(event) => {
                   if (commentMode || annotationMode || event.altKey || event.shiftKey) return;
                   zoomToNode(node.sourceNodeId);
                 }}
-                onMouseEnter={() => { if (interactionMode === "inspect") setHoveredNode({ nodeId: node.sourceNodeId, frameId: frame.id }); }}
+                onMouseMove={(event) => {
+                  if (interactionMode !== "inspect") return;
+                  const pickedId = nodeUnderPointer(event, node);
+                  setHoveredNode((current) => current?.nodeId === pickedId && current.frameId === frame.id ? current : { nodeId: pickedId, frameId: frame.id });
+                }}
                 onMouseLeave={() => { if (interactionMode === "inspect") setHoveredNode(null); }}
                 style={{ left: x, top: y, width, height }}
                 type="button"
@@ -1290,7 +1306,7 @@ visibleOverlayNodes.map((node) => {
             );
           })
     }</>
-  ), [annotationMode, commentMode, frame.id, frame.kind, frame.sourceX, frame.sourceY, highlightedNodeIdSet, interactionMode, onCompareNode, onSelectNode, outlinesVisible, selectedNodeId, visibleOverlayNodes, zoomToNode]);
+  ), [annotationMode, commentMode, frame.id, frame.kind, frame.sourceX, frame.sourceY, highlightedNodeIdSet, interactionMode, nodeUnderPointer, onCompareNode, onSelectNode, outlinesVisible, selectedNodeId, visibleOverlayNodes, zoomToNode]);
   const layerOverlayContent = useMemo(
     () => layerOverlay?.({ inverseScale, originX: frame.sourceX, originY: frame.sourceY }),
     [frame.sourceX, frame.sourceY, inverseScale, layerOverlay],

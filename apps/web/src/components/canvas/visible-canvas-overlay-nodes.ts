@@ -102,3 +102,32 @@ export function getVisibleCanvasOverlayNodes(input: VisibleCanvasOverlayInput) {
     return explicitlyEmphasized || (width * targetScale >= minimumTargetSize && height * targetScale >= minimumTargetSize);
   });
 }
+
+/**
+ * The layer a click at (x, y) means, in the nodes' own coordinates: the smallest visible layer under
+ * the point, later (higher) layers winning a tie. Clicking the topmost box alone picked whatever was
+ * drawn over the spot, so a pattern or card laid over two coins made both clicks select the card.
+ */
+export function pickNodeAtPoint<T extends Pick<CanvasOverlayNode, "sourceNodeId" | "visible" | "bounds">>(
+  nodes: readonly T[],
+  x: number,
+  y: number,
+): T | null {
+  let best: T | null = null;
+  let bestArea = Infinity;
+  for (const node of nodes) {
+    if (!node.visible) continue;
+    const left = node.bounds.x.value;
+    const top = node.bounds.y.value;
+    const width = node.bounds.width.value;
+    const height = node.bounds.height.value;
+    if (left === null || top === null || width === null || height === null || !(width > 0) || !(height > 0)) continue;
+    if (x < left || x > left + width || y < top || y > top + height) continue;
+    const area = width * height;
+    if (area <= bestArea) {
+      best = node;
+      bestArea = area;
+    }
+  }
+  return best;
+}
