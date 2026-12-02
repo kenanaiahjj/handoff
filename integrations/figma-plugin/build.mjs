@@ -20,6 +20,30 @@ const endpoint = new URL(publicUrl);
 const storageOrigin = deriveStorageOrigin(storageUrl);
 const networkAccess = buildPluginNetworkAccess(publicUrl, supabaseUrl, storageUrl);
 
+/**
+ * The plugin can only load what's inside ui.html, so the app's own typeface (Asbir Sans) and logo are
+ * inlined as data URLs. Without the font files (a checkout without apps/web) it falls back to the
+ * system font rather than failing the build.
+ */
+async function embedBrandAssets(html) {
+  const fontDirectory = path.join(here, "../../apps/web/app/fonts");
+  const weights = [["Regular", 400], ["Medium", 500], ["SemiBold", 600]];
+  const faces = [];
+  for (const [name, weight] of weights) {
+    try {
+      const font = await readFile(path.join(fontDirectory, `AsbirSans-${name}.woff2`));
+      faces.push(`@font-face{font-family:"Asbir Sans";font-weight:${weight};font-style:normal;font-display:block;src:url(data:font/woff2;base64,${font.toString("base64")}) format("woff2")}`);
+    } catch {
+      process.stderr.write(`Asbir Sans ${name} not found; the plugin uses the system font for that weight.\n`);
+    }
+  }
+  const mark = await readFile(path.join(here, "src/brand-mark.png"));
+  if (!html.includes("/*asbir-fonts*/") || !html.includes(`src="./brand-mark.png"`)) throw new Error("ui.html is missing the font or logo placeholder.");
+  return html
+    .replace("/*asbir-fonts*/", () => faces.join("\n"))
+    .replace(`src="./brand-mark.png"`, () => `src="data:image/png;base64,${mark.toString("base64")}"`);
+}
+
 await mkdir(outputDirectory, { recursive: true });
 // Figma's plugin sandbox has no working BigInt, and zod v4 calls BigInt("…") as soon as it loads, so
 // the plugin failed with "An error occurred while loading the plugin environment". Route every BigInt
@@ -35,7 +59,7 @@ const uiScript = uiBuild.outputFiles.find((file) => file.path.endsWith("ui.js"))
 const scriptTag = /<script\s+src=(['"])\.\/ui\.js\1\s*><\/script>/;
 if (!uiScript || !scriptTag.test(uiSource)) throw new Error("The Figma UI bundle could not be embedded in ui.html.");
 const safeUiScript = uiScript.replace(/<\/script/gi, "<\\/script");
-const unstampedUi = uiSource.replace(scriptTag, () => `<script>\n${safeUiScript}\n</script>`);
+const unstampedUi = (await embedBrandAssets(uiSource)).replace(scriptTag, () => `<script>\n${safeUiScript}\n</script>`);
 // The downloadable copy is stamped with a hash of what was built, so it can tell when the server
 // hands out a newer one. The local dev copy keeps the placeholder and never asks to update.
 const code = await readFile(path.join(outputDirectory, "code.js"), "utf8");

@@ -197,6 +197,8 @@ function discardStalePendingUpload() {
   return true;
 }
 
+const startupStatus = "Sign in, or paste a one-time token from a Handoff project.";
+
 function setStatus(message: string, kind: "plain" | "error" | "success" | "warning" = "plain") {
   status.textContent = message;
   status.dataset.kind = kind;
@@ -1448,6 +1450,8 @@ window.onmessage = (event: MessageEvent) => {
     if (loaded.account) {
       account = loaded.account;
       void loadTargets();
+      // The start-up line asks to sign in; already signed in, it would only be noise.
+      if (status.textContent === startupStatus) setStatus("");
     }
     renderAccount();
     return;
@@ -1516,7 +1520,8 @@ function renderAccount() {
   tokenFallbackHint.textContent = account
     ? "A pasted token is used instead of the project above."
     : "Create one from a project in Asbir Handoff.";
-  if (!tokenInput.value.trim() || signedInSessionToken) tokenFallback.open = !account;
+  // Signing in is the main way; the token box stays folded away unless a token is already in it.
+  if (!tokenInput.value.trim() || signedInSessionToken) tokenFallback.open = false;
   refreshPrimaryAction();
 }
 
@@ -1789,7 +1794,7 @@ for (const input of [newHandoffNameInput, releaseNoteInput]) {
 
 // Start-up runs last, after every piece of state above exists.
 setBusy(false);
-setStatus("Sign in, or paste a one-time token from a Handoff project.");
+setStatus(startupStatus);
 pluginMessage({ type: "account-load" });
 
 // Tell people when Integrations hands out a newer build. Quiet on any failure: it's only a hint.

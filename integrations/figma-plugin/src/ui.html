@@ -5,236 +5,357 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Asbir Handoff Capture</title>
     <style>
+      /*asbir-fonts*/
+      /* The Handoff app's own tokens (apps/web/app/globals.css), so the plugin reads as the same product. */
       :root {
         color-scheme: dark;
-        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        --background: #1e1e1e;
-        --surface: #202020;
-        --surface-raised: #303030;
-        --surface-inset: #171717;
-        --foreground: #ededed;
-        --foreground-muted: #b0b0b0;
-        --foreground-subtle: #929292;
-        --border: #383838;
-        --border-strong: #4a4a4a;
-        --primary: #dedede;
-        --primary-hover: #f2f2f2;
-        --primary-foreground: #171717;
-        --accent: #83a878;
-        --success: #83a878;
+        --background: #161616;
+        --surface: #212121;
+        --surface-inset: #2c2c2c;
+        --surface-muted: #333333;
+        --surface-raised: #373737;
+        --surface-strong: #424242;
+        --foreground: #f4f4f4;
+        --foreground-muted: #bcbcbc;
+        --foreground-subtle: #a6a6a6;
+        --border: rgb(255 255 255 / 0.08);
+        --border-strong: rgb(255 255 255 / 0.15);
+        --primary: #f4f4f4;
+        --primary-hover: #ffffff;
+        --primary-foreground: #161616;
+        --brand: #ff8a3d;
         --warning: #d7b86e;
-        --danger: #d2786f;
+        --danger: #e08a80;
+        --radius-control: 8px;
+        --radius-surface: 10px;
+        --radius-panel: 14px;
+        --font-ui: "Asbir Sans", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+        --font-data: ui-monospace, SFMono-Regular, Menlo, monospace;
+        --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
         background: var(--background);
-        color: var(--foreground);
       }
       * { box-sizing: border-box; }
-      /* hidden must win over the display rules below (the result card used to show before any upload). */
+      /* hidden must win over the display rules below. */
       [hidden] { display: none !important; }
-      body { margin: 0; padding: 16px; background: var(--background); color: var(--foreground); font-size: 12px; line-height: 1.5; }
-      main { display: grid; gap: 16px; }
-      header { display: grid; gap: 4px; }
-      h1 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em; }
-      header p, .hint { margin: 0; color: var(--foreground-subtle); font-size: 12px; }
-      #update-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 11px; border-radius: 6px; background: var(--surface-raised); color: var(--foreground); font-size: 12px; }
-      #update-banner p { margin: 0; }
-      #update-banner button { flex: none; }
-      .field { display: grid; gap: 6px; }
-      #page-exclusions[hidden], #frame-manifest[hidden], #layer-asset-report[hidden] { display: none; }
-      label { color: var(--foreground-muted); font-size: 12px; font-weight: 500; }
-      input, select { min-height: 36px; width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 0 10px; color: var(--foreground); background: var(--surface-inset); font: inherit; }
-      input[type="checkbox"] { width: 16px; min-height: 16px; height: 16px; margin: 2px 0 0; padding: 0; accent-color: var(--accent); }
-      input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--primary-hover); outline-offset: 2px; }
-      button { min-height: 36px; border: 0; border-radius: 6px; padding: 0 12px; background: var(--surface-raised); color: var(--foreground); font: inherit; font-weight: 600; cursor: pointer; transition: background-color 120ms ease; }
-      button:hover:not(:disabled) { background: var(--border-strong); }
-      button.primary { background: var(--primary); color: var(--primary-foreground); }
+      html { scrollbar-color: rgb(255 255 255 / 0.16) transparent; scrollbar-width: thin; }
+      body { margin: 0; background: var(--background); color: var(--foreground); font: 400 13px/1.5 var(--font-ui); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+      main { display: grid; gap: 12px; padding: 14px 14px 0; }
+      p { margin: 0; }
+      strong { font-weight: 600; }
+
+      /* Top bar */
+      .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 2px 4px; }
+      .brand { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; letter-spacing: -0.01em; }
+      .brand img { width: 24px; height: 24px; border-radius: 6px; flex: none; }
+      .brand span span { color: var(--foreground-subtle); font-weight: 400; }
+      .topbar-note { color: var(--foreground-subtle); font-size: 12px; }
+
+      #update-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-surface); background: var(--surface); }
+      #update-banner p { display: flex; align-items: center; gap: 8px; }
+      #update-banner p::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); flex: none; }
+      #update-banner button { flex: none; min-height: 28px; }
+
+      /* Cards */
+      .card { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+      .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
+      .card-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+      .step { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-inset); color: var(--foreground-muted); font-size: 11px; font-weight: 600; }
+      .card-meta { color: var(--foreground-subtle); font-size: 12px; }
+      .divider { height: 1px; margin: 0 -14px; background: var(--border); }
+
+      /* Fields */
+      .field { display: grid; gap: 6px; min-width: 0; }
+      .row { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 8px; align-items: start; }
+      label { color: var(--foreground); font-size: 12px; font-weight: 500; }
+      .optional { color: var(--foreground-subtle); font-weight: 400; }
+      .hint { color: var(--foreground-subtle); font-size: 12px; line-height: 1.45; }
+      .hint:empty { display: none; }
+      input, select, textarea { width: 100%; border: 1px solid transparent; border-radius: var(--radius-control); background-color: var(--surface-inset); color: var(--foreground); font: inherit; caret-color: var(--primary); transition: background-color 150ms var(--ease-out); }
+      input, select { min-height: 36px; padding: 0 10px; }
+      textarea { min-height: 36px; padding: 8px 10px; resize: vertical; line-height: 1.4; }
+      input::placeholder, textarea::placeholder { color: rgb(255 255 255 / 0.36); }
+      select { appearance: none; padding-right: 32px; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4.5 6 3.5 3.5L11.5 6' stroke='%23bcbcbc' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-position: right 10px center; background-repeat: no-repeat; background-size: 14px; }
+      select option { background-color: var(--surface-raised); color: var(--foreground); }
+      select:hover:not(:disabled), input:hover:not(:disabled, :focus, [readonly]), textarea:hover:not(:disabled, :focus) { background-color: var(--surface-muted); }
+      input:focus, select:focus, textarea:focus { outline: 2px solid rgb(255 255 255 / 0.56); outline-offset: 0; }
+      input:disabled, select:disabled, textarea:disabled { opacity: .5; cursor: not-allowed; }
+      input[type="checkbox"], input[type="radio"] { width: 16px; min-height: 16px; height: 16px; margin: 2px 0 0; padding: 0; flex: none; accent-color: var(--primary); }
+
+      /* Buttons */
+      button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; border: 1px solid transparent; border-radius: var(--radius-control); padding: 0 14px; background: var(--surface-inset); color: var(--foreground); font: inherit; font-weight: 500; cursor: pointer; transition: background-color 150ms var(--ease-out), transform 120ms var(--ease-out), opacity 150ms var(--ease-out); }
+      button:hover:not(:disabled) { background: var(--surface-raised); }
+      button:active:not(:disabled) { transform: scale(0.98); }
+      button.primary { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
       button.primary:hover:not(:disabled) { background: var(--primary-hover); }
-      /* A visible edge so secondary and disabled buttons still read as buttons, not text. */
-      button.secondary { border: 1px solid var(--border-strong); background: var(--surface-raised); color: var(--foreground-muted); }
-      button.secondary:hover:not(:disabled) { background: var(--surface-raised); color: var(--foreground); }
-      button:disabled { opacity: .55; cursor: not-allowed; }
-      .panel { overflow: hidden; border-radius: 8px; background: var(--surface); }
-      .panel-head { display: flex; justify-content: space-between; align-items: center; padding: 9px 11px; color: var(--foreground-muted); font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
-      .preview-wrap { display: grid; place-items: center; min-height: 150px; max-height: 230px; padding: 8px; overflow: auto; background-color: var(--background); background-image: radial-gradient(#383838 1px, transparent 1px); background-size: 10px 10px; }
-      canvas { display: block; max-width: 100%; max-height: 210px; width: auto; height: auto; object-fit: contain; box-shadow: 0 3px 14px #0008; }
-      #capture-summary { min-height: 18px; padding: 8px 11px; color: var(--foreground-muted); font-size: 12px; }
-      #frame-manifest { padding-bottom: 10px; }
-      #frame-manifest-intro, #frame-selection-count, #asset-report-copy { margin: 0; padding: 0 11px 9px; color: var(--foreground-muted); font-size: 12px; }
-      #frame-selection-count { min-height: 18px; padding-top: 8px; color: var(--foreground-subtle); }
-      .frame-actions { display: flex; gap: 8px; padding: 0 11px 9px; }
-      .frame-actions button { flex: 0 0 auto; min-height: 30px; padding: 0 9px; font-size: 11px; }
-      #frame-filter { min-height: 30px; flex: 1 1 auto; min-width: 0; font-size: 11px; }
-      #frame-list-fieldset { min-width: 0; margin: 0 11px; padding: 0; border: 0; }
-      #frame-list { display: grid; gap: 2px; max-height: 220px; overflow: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-inset); }
-      .frame-row { display: flex; align-items: flex-start; gap: 8px; padding: 6px; border-radius: 4px; cursor: pointer; }
-      .frame-row:hover { background: var(--surface-raised); }
+      button.secondary { background: var(--surface-inset); color: var(--foreground); }
+      button:disabled { opacity: .4; cursor: not-allowed; }
+      button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid rgb(255 255 255 / 0.56); outline-offset: 2px; }
+      .block { width: 100%; min-height: 40px; }
+      .link-button { min-height: 28px; padding: 0 8px; background: transparent; color: var(--foreground-subtle); font-weight: 500; }
+      .link-button:hover:not(:disabled) { background: var(--surface-inset); color: var(--foreground); }
+
+      /* Disclosure rows (token fallback, advanced options) */
+      details > summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; color: var(--foreground-subtle); font-size: 12px; font-weight: 500; user-select: none; }
+      details > summary::-webkit-details-marker { display: none; }
+      details > summary::before { content: ""; width: 14px; height: 14px; flex: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m6 4.5 3.5 3.5L6 11.5' stroke='%23a6a6a6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; transition: transform 150ms var(--ease-out); }
+      details[open] > summary::before { transform: rotate(90deg); }
+      details > summary:hover { color: var(--foreground); }
+      details[open] > summary { margin-bottom: 10px; }
+
+      /* Account */
+      .account, .account-fields { display: grid; gap: 12px; }
+      .account-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+      .account-who { display: flex; align-items: center; min-width: 0; color: var(--foreground-subtle); font-size: 12px; white-space: pre; }
+      .account-who::before { content: ""; width: 6px; height: 6px; margin-right: 8px; flex: none; border-radius: 50%; background: var(--foreground-muted); }
+      .account-who strong { overflow: hidden; color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }
+      .sign-in-intro { display: grid; gap: 4px; }
+      .sign-in-intro strong { font-size: 13px; }
+      .sign-in-code { padding: 14px 10px; border-radius: var(--radius-surface); background: var(--surface-inset); text-align: center; font: 600 22px/1.2 var(--font-data); letter-spacing: .18em; }
+      .sign-in-code:empty { display: none; }
+      .waiting { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--foreground-subtle); font-size: 12px; }
+      .waiting::before { content: ""; width: 12px; height: 12px; border: 1.5px solid var(--surface-strong); border-top-color: var(--foreground-muted); border-radius: 50%; animation: spin 900ms linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .button-row { display: flex; gap: 8px; }
+      .button-row > button { flex: 1 1 0; }
+      #targets-message:empty { display: none; }
+
+      /* Preview */
+      .preview { overflow: hidden; border-radius: var(--radius-surface); background: var(--background); }
+      .preview-wrap { display: grid; place-items: center; min-height: 140px; max-height: 230px; padding: 12px; overflow: auto; background-image: radial-gradient(rgb(255 255 255 / 0.09) 1px, transparent 1px); background-size: 12px 12px; }
+      canvas { display: block; max-width: 100%; max-height: 206px; width: auto; height: auto; border-radius: 4px; object-fit: contain; box-shadow: 0 6px 24px rgb(0 0 0 / 0.55); }
+      canvas[width="1"] { display: none; }
+      .preview-empty { color: var(--foreground-subtle); font-size: 12px; }
+      canvas:not([width="1"]) + .preview-empty { display: none; }
+      #capture-summary { color: var(--foreground-subtle); font-size: 12px; }
+      #capture-summary:empty { display: none; }
+
+      /* Frame list */
+      #frame-manifest-intro, #frame-selection-count, #asset-report-copy { color: var(--foreground-subtle); font-size: 12px; }
+      #frame-manifest-intro:empty, #frame-selection-count:empty { display: none; }
+      .frame-actions { display: flex; gap: 6px; }
+      .frame-actions button { flex: none; min-height: 32px; padding: 0 10px; font-size: 12px; }
+      #frame-filter { min-height: 32px; flex: 1 1 auto; min-width: 0; font-size: 12px; }
+      #frame-list-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+      #frame-list { display: grid; gap: 1px; max-height: 220px; overflow: auto; margin: 0; padding: 4px; list-style: none; border-radius: var(--radius-surface); background: var(--background); }
+      .frame-row { display: flex; align-items: flex-start; gap: 10px; padding: 7px 8px; border-radius: 6px; cursor: pointer; transition: background-color 120ms var(--ease-out); }
+      .frame-row:hover { background: var(--surface-inset); }
       .frame-row span { min-width: 0; overflow-wrap: anywhere; color: var(--foreground); font-weight: 500; }
-      .frame-row small { display: block; margin-top: 1px; color: var(--foreground-subtle); font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
-      .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-      #layer-asset-report { padding-bottom: 9px; }
-      #asset-report-summary { cursor: pointer; padding: 9px 11px; color: var(--foreground-muted); font-weight: 600; }
-      #asset-export-list { display: grid; gap: 4px; max-height: 180px; overflow: auto; margin: 0 11px; padding: 0; list-style: none; }
-      .asset-report-row { padding: 6px 8px; border-radius: 4px; background: var(--surface-raised); overflow-wrap: anywhere; }
+      .frame-row small { display: block; margin-top: 1px; color: var(--foreground-subtle); font: 11px/1.4 var(--font-data); }
+
+      #asset-report-details > summary { margin: 0; }
+      #asset-report-details[open] > summary { margin-bottom: 10px; }
+      #asset-report-copy { margin-bottom: 8px; }
+      #asset-export-list { display: grid; gap: 4px; max-height: 180px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+      .asset-report-row { padding: 7px 9px; border-radius: 6px; background: var(--surface-inset); overflow-wrap: anywhere; }
       .asset-report-row small { display: block; margin-top: 1px; color: var(--foreground-subtle); }
-      #status { min-height: 36px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-raised); color: var(--foreground-muted); overflow-wrap: anywhere; }
-      #status[data-kind="error"] { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
-      #status[data-kind="warning"] { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
-      #status[data-kind="success"] { color: var(--success); border-color: color-mix(in srgb, var(--success) 45%, transparent); }
-      #upload-progress { width: 100%; height: 8px; accent-color: var(--accent); }
+
+      /* Replacement + page choice */
+      #replacement-intro, #page-choice-intro { color: var(--foreground-muted); font-size: 12px; }
+      #replacement-list { display: grid; gap: 8px; }
+      .replacement-row { display: grid; gap: 6px; padding: 10px; border-radius: var(--radius-surface); background: var(--surface-inset); }
+      .replacement-row select { background-color: var(--surface-raised); }
+      .replacement-source { color: var(--foreground); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+      .replacement-source small { display: block; margin-top: 2px; color: var(--foreground-subtle); font: 400 11px/1.4 var(--font-data); }
+      .replacement-arrow { color: var(--foreground-subtle); font-size: 12px; }
+      #replacement-validation, #page-choice-validation { color: var(--warning); font-size: 12px; }
+      #replacement-validation:empty, #page-choice-validation:empty { display: none; }
+      .replacement-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+      .replacement-actions button { flex: 1 1 160px; }
+      .page-choice-options { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+      .page-choice-option { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid transparent; border-radius: var(--radius-surface); background: var(--surface-inset); cursor: pointer; }
+      .page-choice-option:has(input:checked) { border-color: var(--border-strong); background: var(--surface-muted); }
+      .page-choice-option span { display: grid; gap: 2px; }
+      .page-choice-option strong { font-weight: 500; }
+      .page-choice-option small { color: var(--foreground-subtle); font-size: 12px; }
+
+      /* Result */
+      .result-card { position: relative; overflow: hidden; }
+      .result-head { display: flex; align-items: center; gap: 10px; }
+      .result-check { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--primary); color: var(--primary-foreground); }
+      .result-head p { color: var(--foreground-subtle); font-size: 12px; }
+      .result-actions { display: flex; gap: 8px; }
+      .button-link { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; min-height: 36px; border-radius: var(--radius-control); padding: 0 14px; background: var(--primary); color: var(--primary-foreground); font-weight: 600; text-decoration: none; transition: background-color 150ms var(--ease-out); }
+      .button-link:hover { background: var(--primary-hover); }
+      #capture-identifiers { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+      #capture-identifiers dt { color: var(--foreground-subtle); font-size: 12px; }
+      #capture-identifiers dd { margin: 0; overflow-wrap: anywhere; color: var(--foreground-muted); font: 11px/1.6 var(--font-data); }
+      /* A soft brand-coloured sweep when the version lands, standing in for the app's wave. */
+      .result-card:not([hidden])::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 30%, rgb(255 138 61 / 0.16) 45%, rgb(255 178 122 / 0.22) 50%, transparent 65%); transform: translateX(-100%); animation: sweep 1100ms var(--ease-out) 120ms forwards; }
+      .result-card:not([hidden]) { animation: rise 320ms var(--ease-out); }
+      @keyframes sweep { to { transform: translateX(100%); } }
+      @keyframes rise { from { opacity: 0; transform: translateY(6px) scale(0.99); } }
+
+      /* Bottom action bar */
+      .action-bar { position: sticky; bottom: 0; z-index: 2; display: grid; gap: 10px; margin-top: 4px; padding: 12px 14px 14px; border-top: 1px solid var(--border); background: rgb(22 22 22 / 0.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+      #status { display: flex; gap: 8px; align-items: flex-start; color: var(--foreground-muted); font-size: 12px; overflow-wrap: anywhere; }
+      #status:empty { display: none; }
+      #status::before { content: ""; width: 6px; height: 6px; margin-top: 6px; flex: none; border-radius: 50%; background: var(--foreground-subtle); }
+      #status[data-kind="error"] { color: var(--danger); }
+      #status[data-kind="error"]::before { background: var(--danger); }
+      #status[data-kind="warning"] { color: var(--warning); }
+      #status[data-kind="warning"]::before { background: var(--warning); }
+      #status[data-kind="success"] { color: var(--foreground); }
+      #status[data-kind="success"]::before { width: 12px; height: 12px; margin-top: 3px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='m2.5 6.2 2.3 2.3 4.7-5' stroke='%23f4f4f4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; border-radius: 0; }
+      #upload-progress { width: 100%; height: 4px; overflow: hidden; border: 0; border-radius: 999px; appearance: none; background: var(--surface-inset); }
+      #upload-progress::-webkit-progress-bar { background: var(--surface-inset); border-radius: 999px; }
+      #upload-progress::-webkit-progress-value { background: var(--brand); border-radius: 999px; transition: width 200ms var(--ease-out); }
+      #upload-progress::-moz-progress-bar { background: var(--brand); border-radius: 999px; }
       .upload-controls { display: flex; gap: 8px; }
       .upload-controls #upload-button { flex: 1 1 auto; min-height: 40px; }
-      .upload-controls #cancel-upload-button { flex: 0 0 auto; }
-      #upload-hint { margin: -8px 0 0; color: var(--foreground-subtle); font-size: 11px; }
+      .upload-controls #cancel-upload-button { flex: 0 0 auto; min-height: 40px; }
+      #upload-hint { color: var(--foreground-subtle); font-size: 11px; text-align: center; }
       #upload-hint:empty { display: none; }
-      kbd { padding: 0 4px; border: 1px solid var(--border-strong); border-radius: 4px; font: 10px/16px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--foreground-muted); }
-      .result-card { padding: 12px; border: 1px solid color-mix(in srgb, var(--success) 45%, transparent); border-radius: 8px; background: var(--surface); }
-      .result-actions { display: flex; gap: 8px; }
-      .button-link { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; min-height: 40px; border-radius: 6px; padding: 0 12px; background: var(--primary); color: var(--primary-foreground) !important; font-weight: 600; text-decoration: none !important; }
-      .button-link:hover { background: var(--primary-hover); }
-      details.note summary, #result details summary { cursor: pointer; color: var(--foreground-muted); font-weight: 600; }
-      details.note p { margin: 6px 0 0; }
-      #result { display: grid; gap: 8px; }
-      #result a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
-      #capture-identifiers { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; margin: 0; }
-      #capture-identifiers dt { color: var(--foreground-subtle); font-size: 12px; }
-      #capture-identifiers dd { margin: 0; overflow-wrap: anywhere; color: var(--foreground-muted); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
-      .note { padding: 10px 11px; border-radius: 6px; background: var(--surface); color: var(--foreground-muted); font-size: 12px; }
-      #replacement-review, #page-choice { padding-bottom: 10px; }
-      #page-choice-intro, #page-choice-validation { margin: 0; padding: 0 11px 10px; color: var(--foreground-muted); font-size: 12px; line-height: 1.5; }
-      .page-choice-options { border: 0; margin: 0; padding: 0 11px; display: grid; gap: 8px; font-size: 12px; }
-      .page-choice-option { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
-      .page-choice-option span { display: grid; gap: 2px; }
-      .page-choice-option small { opacity: 0.75; }
-      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-      #replacement-intro { margin: 0; padding: 0 11px 10px; color: var(--foreground-muted); font-size: 12px; line-height: 1.5; }
-      #replacement-list { display: grid; gap: 8px; padding: 0 11px; }
-      .replacement-row { display: grid; gap: 6px; padding: 10px; border-radius: 6px; background: var(--surface-raised); }
-      .replacement-source { color: var(--foreground); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
-      .replacement-source small { display: block; margin-top: 2px; color: var(--foreground-subtle); font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 400; }
-      .replacement-arrow { color: var(--foreground-subtle); font-size: 12px; }
-      #replacement-validation { min-height: 18px; padding: 8px 11px 0; color: var(--warning); font-size: 12px; }
-      .replacement-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 11px 0; }
-      .replacement-actions button { flex: 1 1 180px; }
-      .account, .account-fields { display: grid; gap: 12px; }
-      .account-copy { margin: 0; color: var(--foreground-muted); }
-      .sign-in-code { margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-inset); text-align: center; font: 600 20px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .16em; }
-      .account-actions { display: flex; gap: 8px; }
-      .account-actions button { flex: 1 1 0; }
-      .account-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; color: var(--foreground-muted); }
-      .account-line strong { color: var(--foreground); font-weight: 600; overflow-wrap: anywhere; }
-      .link-button { min-height: 28px; padding: 0 6px; background: transparent; color: var(--foreground-subtle); font-weight: 500; }
-      .link-button:hover:not(:disabled) { background: var(--surface-raised); color: var(--foreground); }
-      .optional { color: var(--foreground-subtle); font-weight: 400; }
-      textarea { width: 100%; min-height: 52px; resize: vertical; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; color: var(--foreground); background: var(--surface-inset); font: inherit; }
-      textarea:focus-visible { outline: 2px solid var(--primary-hover); outline-offset: 2px; }
-      .token-fallback summary { cursor: pointer; color: var(--foreground-muted); font-weight: 600; }
-      .token-fallback[open] summary { margin-bottom: 8px; }
-      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+      kbd { padding: 0 4px; border-radius: 4px; background: var(--surface-inset); font: 10px/16px var(--font-data); color: var(--foreground-muted); }
+
+      /* Footer */
+      .footer { display: grid; gap: 8px; padding: 4px 2px 12px; }
+      .server { display: flex; align-items: center; gap: 6px; color: var(--foreground-subtle); font-size: 11px; }
+      .server label { color: inherit; font-size: inherit; font-weight: 400; flex: none; }
+      #app-url { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--foreground-muted); font: 11px/1.4 var(--font-data); text-overflow: ellipsis; }
+      #app-url:focus { outline: none; }
+      .note p { color: var(--foreground-subtle); font-size: 12px; }
+      .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+        .result-card:not([hidden])::after { display: none; }
+      }
     </style>
   </head>
   <body>
     <main>
+      <header class="topbar">
+        <span class="brand"><img src="./brand-mark.png" alt="" /><span>Asbir <span>Handoff</span></span></span>
+        <span class="topbar-note">Figma capture</span>
+      </header>
+
       <div id="update-banner" role="status" hidden>
-        <p>A newer version of this plugin is available.</p>
+        <p>A newer version of this plugin is ready.</p>
         <button id="update-button" type="button">Get update</button>
       </div>
-      <header>
-        <h1>Capture a Figma canvas</h1>
-        <p>Capture Figma's rendered pixels alongside its inspectable layers, exact geometry, styles, and variable bindings.</p>
-      </header>
-      <div class="field">
-        <label for="app-url">Asbir Handoff server</label>
-        <input id="app-url" type="url" readonly autocomplete="url" spellcheck="false" aria-describedby="app-url-help" />
-        <p id="app-url-help" class="hint">The plugin is bound to this server. Rebuild it with HANDOFF_PUBLIC_URL to change the destination.</p>
-      </div>
-      <section id="account" class="account" aria-label="Where this capture goes">
-        <div id="signed-out-view" class="field">
-          <button id="sign-in-button" class="primary" type="button">Sign in to Asbir Handoff</button>
-          <p class="hint">Sign in once, then pick the project here. No token to copy.</p>
+
+      <section class="card" aria-labelledby="destination-title">
+        <div class="card-head">
+          <h2 id="destination-title" class="card-title"><span class="step">1</span>Where it goes</h2>
         </div>
-        <div id="signing-in-view" class="field" hidden>
-          <p class="account-copy">Approve the sign-in in your browser. Check it shows this code:</p>
-          <p id="sign-in-code" class="sign-in-code" aria-live="polite"></p>
-          <div class="account-actions">
-            <button id="reopen-sign-in-button" class="secondary" type="button">Open browser again</button>
-            <button id="cancel-sign-in-button" class="secondary" type="button">Cancel</button>
+        <div id="account" class="account">
+          <div id="signed-out-view" class="account">
+            <div class="sign-in-intro">
+              <strong>Sign in to pick a project</strong>
+              <p class="hint">One sign-in in your browser, then choose the project and handoff right here.</p>
+            </div>
+            <button id="sign-in-button" class="primary block" type="button">Sign in to Asbir Handoff</button>
           </div>
-        </div>
-        <div id="signed-in-view" class="account-fields" hidden>
-          <p class="account-line"><span>Signed in as <strong id="account-name"></strong></span><button id="sign-out-button" class="link-button" type="button">Sign out</button></p>
-          <div id="workspace-field" class="field">
-            <label for="target-workspace">Workspace</label>
-            <select id="target-workspace"></select>
+          <div id="signing-in-view" class="account" hidden>
+            <div class="sign-in-intro">
+              <strong>Confirm in your browser</strong>
+              <p class="hint">Click Allow on the page that opened. It shows this same code.</p>
+            </div>
+            <p id="sign-in-code" class="sign-in-code" aria-live="polite"></p>
+            <p class="waiting">Waiting for you to allow it…</p>
+            <div class="button-row">
+              <button id="reopen-sign-in-button" class="secondary" type="button">Open browser again</button>
+              <button id="cancel-sign-in-button" class="secondary" type="button">Cancel</button>
+            </div>
           </div>
-          <div class="field">
-            <label for="target-project">Project</label>
-            <select id="target-project"></select>
-          </div>
-          <div class="field">
-            <label for="target-handoff">Handoff</label>
-            <select id="target-handoff"></select>
-          </div>
-          <div id="new-handoff-field" class="field" hidden>
-            <label for="new-handoff-name">New handoff name</label>
-            <input id="new-handoff-name" type="text" maxlength="100" autocomplete="off" placeholder="e.g. Checkout flow" />
-          </div>
-          <div class="field">
-            <label for="target-version">Version</label>
-            <input id="target-version" type="text" maxlength="80" autocomplete="off" spellcheck="false" aria-describedby="target-version-help" />
+          <div id="signed-in-view" class="account-fields" hidden>
+            <div class="account-line">
+              <span class="account-who">Signed in as <strong id="account-name"></strong></span>
+              <button id="sign-out-button" class="link-button" type="button">Sign out</button>
+            </div>
+            <div id="workspace-field" class="field">
+              <label for="target-workspace">Workspace</label>
+              <select id="target-workspace"></select>
+            </div>
+            <div class="field">
+              <label for="target-project">Project</label>
+              <select id="target-project"></select>
+            </div>
+            <div class="field">
+              <label for="target-handoff">Handoff</label>
+              <select id="target-handoff"></select>
+            </div>
+            <div id="new-handoff-field" class="field" hidden>
+              <label for="new-handoff-name">New handoff name</label>
+              <input id="new-handoff-name" type="text" maxlength="100" autocomplete="off" placeholder="e.g. Checkout flow" />
+            </div>
+            <div class="row">
+              <div class="field">
+                <label for="target-version">Version</label>
+                <input id="target-version" type="text" maxlength="80" autocomplete="off" spellcheck="false" aria-describedby="target-version-help" />
+              </div>
+              <div class="field">
+                <label for="target-release-note">Release note <span class="optional">optional</span></label>
+                <textarea id="target-release-note" rows="1" maxlength="4000" placeholder="What changed"></textarea>
+              </div>
+            </div>
             <p id="target-version-help" class="hint"></p>
+            <p id="targets-message" class="hint" role="status" aria-live="polite"></p>
           </div>
+        </div>
+        <div class="divider"></div>
+        <details id="token-fallback">
+          <summary>Use a capture token instead</summary>
           <div class="field">
-            <label for="target-release-note">Release note <span class="optional">(optional)</span></label>
-            <textarea id="target-release-note" rows="2" maxlength="4000" placeholder="What changed in this version"></textarea>
+            <label for="capture-token" class="sr-only">One-time capture token</label>
+            <input id="capture-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste a one-time capture token" />
+            <p id="token-fallback-hint" class="hint">Create one from a project in Asbir Handoff.</p>
           </div>
-          <p id="targets-message" class="hint" role="status" aria-live="polite"></p>
-        </div>
+        </details>
       </section>
-      <details id="token-fallback" class="token-fallback" open>
-        <summary>Use a capture token instead</summary>
+
+      <section class="card" aria-labelledby="capture-title">
+        <div class="card-head">
+          <h2 id="capture-title" class="card-title"><span class="step">2</span>What to capture</h2>
+        </div>
         <div class="field">
-          <label for="capture-token">One-time capture token</label>
-          <input id="capture-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the token from your Handoff project" />
-          <p id="token-fallback-hint" class="hint">Create one from a project in Asbir Handoff.</p>
+          <label for="capture-scope" class="sr-only">Capture scope</label>
+          <select id="capture-scope" aria-describedby="scope-help">
+            <option value="selected">Selected frames, components, or sections</option>
+            <option value="page-merge">All top-level frames on this page (merge)</option>
+            <option value="page">All top-level frames and components on this page (replace)</option>
+            <option value="file">Entire Figma file (all pages)</option>
+          </select>
+          <p id="scope-help" class="hint">Selected captures use their containing frames. A selected section captures every frame in it and replaces that section in Handoff, so screens removed from the section disappear. Merge captures keep uncaptured frames from the previous Handoff version.</p>
         </div>
-      </details>
-      <div class="field">
-        <label for="capture-scope">Capture scope</label>
-        <select id="capture-scope">
-          <option value="selected">Selected frames, components, or sections</option>
-          <option value="page-merge">All top-level frames on this page (merge)</option>
-          <option value="page">All top-level frames and components on this page (replace)</option>
-          <option value="file">Entire Figma file (all pages)</option>
-        </select>
-        <p id="scope-help" class="hint">Selected captures use their containing frames. A selected section captures every frame in it and replaces that section in Handoff, so screens removed from the section disappear. Merge captures keep uncaptured frames from the previous Handoff version.</p>
-      </div>
-      <div id="page-exclusions" class="field" hidden>
-        <label for="excluded-sections">Exclude top-level sections</label>
-        <input id="excluded-sections" type="text" value="Assets, Components" autocomplete="off" spellcheck="false" aria-describedby="excluded-sections-help" />
-        <p id="excluded-sections-help" class="hint">Enter section names separated by commas.</p>
-      </div>
-      <div class="field">
-        <label for="layer-asset-mode">Individual layer assets</label>
-        <select id="layer-asset-mode" aria-describedby="layer-asset-mode-help">
-          <option value="recommended">Recommended assets (up to 2,000 icons and images)</option>
-          <option value="raster">Raster images only (up to 2,000)</option>
-          <option value="none">Skip individual asset exports</option>
-        </select>
-        <p id="layer-asset-mode-help" class="hint">Frame renders and structured layers are always captured. This setting controls separate image and vector files.</p>
-      </div>
-      <button id="capture-button" class="primary" type="button">Capture canvas</button>
-      <section class="panel" aria-label="Snapshot overview preview">
-        <div class="panel-head"><span>Figma canvas render</span><span>Preview</span></div>
-        <div class="preview-wrap"><canvas id="canvas-preview" width="1" height="1" aria-label="Figma-rendered preview with structured layer data"></canvas></div>
-        <div id="capture-summary" aria-live="polite"></div>
+        <div id="page-exclusions" class="field" hidden>
+          <label for="excluded-sections">Skip these sections</label>
+          <input id="excluded-sections" type="text" value="Assets, Components" autocomplete="off" spellcheck="false" aria-describedby="excluded-sections-help" />
+          <p id="excluded-sections-help" class="hint">Section names, separated by commas.</p>
+        </div>
+        <details>
+          <summary>Advanced</summary>
+          <div class="field">
+            <label for="layer-asset-mode">Individual layer assets</label>
+            <select id="layer-asset-mode" aria-describedby="layer-asset-mode-help">
+              <option value="recommended">Recommended assets (up to 2,000 icons and images)</option>
+              <option value="raster">Raster images only (up to 2,000)</option>
+              <option value="none">Skip individual asset exports</option>
+            </select>
+            <p id="layer-asset-mode-help" class="hint">Frame renders and layers are always captured. This controls separate image and vector files.</p>
+          </div>
+        </details>
+        <div class="preview" aria-label="Capture preview">
+          <div class="preview-wrap">
+            <canvas id="canvas-preview" width="1" height="1" aria-label="Figma-rendered preview with structured layer data"></canvas>
+            <p class="preview-empty">Your capture preview shows here.</p>
+          </div>
+        </div>
+        <p id="capture-summary" aria-live="polite"></p>
+        <button id="capture-button" class="primary" type="button">Capture canvas</button>
       </section>
-      <section id="frame-manifest" class="panel" aria-labelledby="frame-manifest-title" hidden>
-        <div class="panel-head"><span id="frame-manifest-title">Frames for upload</span><span id="frame-manifest-summary"></span></div>
+
+      <section id="frame-manifest" class="card" aria-labelledby="frame-manifest-title" hidden>
+        <div class="card-head">
+          <h2 id="frame-manifest-title" class="card-title"><span class="step">3</span>Frames to upload</h2>
+          <span id="frame-manifest-summary" class="card-meta"></span>
+        </div>
         <p id="frame-manifest-intro"></p>
         <div class="frame-actions">
           <label class="sr-only" for="frame-filter">Filter frames</label>
           <input id="frame-filter" type="search" placeholder="Filter frames" autocomplete="off" spellcheck="false" />
-          <button id="select-all-frames" class="secondary" type="button">Select all</button>
-          <button id="clear-frame-selection" class="secondary" type="button">Select none</button>
+          <button id="select-all-frames" class="secondary" type="button">All</button>
+          <button id="clear-frame-selection" class="secondary" type="button">None</button>
         </div>
         <fieldset id="frame-list-fieldset" disabled>
           <legend class="sr-only">Choose frames to include in the upload</legend>
@@ -242,22 +363,48 @@
         </fieldset>
         <p id="frame-selection-count" role="status" aria-live="polite"></p>
       </section>
-      <section id="layer-asset-report" class="panel" aria-labelledby="asset-report-summary" hidden>
+
+      <section id="layer-asset-report" class="card" aria-labelledby="asset-report-summary" hidden>
         <details id="asset-report-details">
           <summary id="asset-report-summary">Layer asset report</summary>
           <p id="asset-report-copy"></p>
           <ul id="asset-export-list"></ul>
         </details>
       </section>
-      <div id="status" role="status" aria-live="polite"></div>
-      <progress id="upload-progress" max="100" value="0" aria-label="Direct upload progress" hidden></progress>
-      <div class="upload-controls">
-        <button id="upload-button" class="secondary" type="button" disabled>Upload to Handoff</button>
-        <button id="cancel-upload-button" class="secondary" type="button" hidden>Cancel upload</button>
-      </div>
-      <p id="upload-hint" aria-live="polite"></p>
-      <section id="result" class="result-card" aria-labelledby="result-title" hidden>
-        <strong id="result-title">Uploaded to Handoff</strong>
+
+      <section id="replacement-review" class="card" aria-labelledby="replacement-title" hidden>
+        <div class="card-head"><h2 id="replacement-title" class="card-title">Possible frame replacements</h2></div>
+        <p id="replacement-intro">A new frame with the same name may replace an earlier screen. Choose only the pairs that are the same screen. Unmatched frames stay separate.</p>
+        <div id="replacement-list"></div>
+        <p id="replacement-validation" role="status" aria-live="polite"></p>
+        <div class="replacement-actions">
+          <button id="confirm-replacements-button" class="primary" type="button" disabled>Confirm matches and upload</button>
+          <button id="skip-replacements-button" class="secondary" type="button">Upload without matches</button>
+        </div>
+      </section>
+
+      <section id="page-choice" class="card" aria-labelledby="page-choice-title" hidden>
+        <div class="card-head"><h2 id="page-choice-title" class="card-title">This page is new to the handoff</h2></div>
+        <p id="page-choice-intro"></p>
+        <fieldset class="page-choice-options">
+          <legend class="sr-only">How to save this page</legend>
+          <label class="page-choice-option"><input type="radio" name="page-mode" value="replace" /> <span><strong>Make it the new version</strong><small id="page-choice-replace-detail"></small></span></label>
+          <label class="page-choice-option"><input type="radio" name="page-mode" value="add" /> <span><strong>Add it beside the existing screens</strong><small id="page-choice-add-detail"></small></span></label>
+        </fieldset>
+        <p id="page-choice-validation" role="status" aria-live="polite"></p>
+        <div class="replacement-actions">
+          <button id="confirm-page-choice-button" class="primary" type="button">Continue and upload</button>
+        </div>
+      </section>
+
+      <section id="result" class="card result-card" aria-labelledby="result-title" hidden>
+        <div class="result-head">
+          <span class="result-check" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="m3 7.3 2.6 2.6L11 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <div>
+            <strong id="result-title">Uploaded to Handoff</strong>
+            <p>Your new version is ready to review.</p>
+          </div>
+        </div>
         <div class="result-actions">
           <a id="result-link" class="button-link" href="#" target="_blank" rel="noopener noreferrer">Open in Handoff</a>
           <button id="copy-result-link" class="secondary" type="button">Copy link</button>
@@ -271,34 +418,29 @@
           </dl>
         </details>
       </section>
-      <section id="replacement-review" class="panel" aria-labelledby="replacement-title" hidden>
-        <div class="panel-head"><span id="replacement-title">Possible frame replacements</span></div>
-        <p id="replacement-intro">A new frame with the same name may replace an earlier screen. Choose only the pairs that are the same screen. Unmatched frames stay separate.</p>
-        <div id="replacement-list"></div>
-        <p id="replacement-validation" role="status" aria-live="polite"></p>
-        <div class="replacement-actions">
-          <button id="confirm-replacements-button" class="primary" type="button" disabled>Confirm matches and upload</button>
-          <button id="skip-replacements-button" class="secondary" type="button">Upload without matches</button>
+
+      <footer class="footer">
+        <div class="server">
+          <label for="app-url">Connected to</label>
+          <input id="app-url" type="url" readonly autocomplete="url" spellcheck="false" aria-describedby="app-url-help" />
+          <span id="app-url-help" class="sr-only">This plugin only sends captures to this server.</span>
         </div>
-      </section>
-      <section id="page-choice" class="panel" aria-labelledby="page-choice-title" hidden>
-        <div class="panel-head"><span id="page-choice-title">This page is new to the handoff</span></div>
-        <p id="page-choice-intro"></p>
-        <fieldset class="page-choice-options">
-          <legend class="sr-only">How to save this page</legend>
-          <label class="page-choice-option"><input type="radio" name="page-mode" value="replace" /> <span><strong>Make it the new version</strong><small id="page-choice-replace-detail"></small></span></label>
-          <label class="page-choice-option"><input type="radio" name="page-mode" value="add" /> <span><strong>Add it beside the existing screens</strong><small id="page-choice-add-detail"></small></span></label>
-        </fieldset>
-        <p id="page-choice-validation" role="status" aria-live="polite"></p>
-        <div class="replacement-actions">
-          <button id="confirm-page-choice-button" class="primary" type="button">Continue and upload</button>
-        </div>
-      </section>
-      <details class="note">
-        <summary>About measurements</summary>
-        <p>Figma does not store CSS margins. Handoff records source padding and spacing as exact values, and labels geometric gaps as measured margins.</p>
-      </details>
+        <details class="note">
+          <summary>About measurements</summary>
+          <p>Figma doesn't store CSS margins. Handoff records padding and spacing as exact values, and labels measured gaps as margins.</p>
+        </details>
+      </footer>
     </main>
+
+    <div class="action-bar">
+      <div id="status" role="status" aria-live="polite"></div>
+      <progress id="upload-progress" max="100" value="0" aria-label="Upload progress" hidden></progress>
+      <div class="upload-controls">
+        <button id="upload-button" class="secondary" type="button" disabled>Upload to Handoff</button>
+        <button id="cancel-upload-button" class="secondary" type="button" hidden>Cancel</button>
+      </div>
+      <p id="upload-hint" aria-live="polite"></p>
+    </div>
     <script src="./ui.js"></script>
   </body>
 </html>
