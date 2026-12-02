@@ -64,7 +64,7 @@ export async function createWorkspaceNavigation({
               id: project.id,
               label: project.name,
               href: routes.project(project.id),
-              color: folderSwatch[folderThemeFor(project.id, project.folderColor)],
+              color: folderSwatch[folderThemeFor(project.id, project.folderColor, project.handoffCount === 0)],
               logo: projectIconUrl(workspaceId, project.id, iconVersions[project.id]),
               count: canManage ? children.length : project.handoffCount ?? 0,
               active: project.id === activeProjectId,

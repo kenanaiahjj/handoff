@@ -2983,67 +2983,7 @@ button.sidebar-tree-toggle:hover { color: #fff; }
   clip-path: polygon(0 0, 74% 0, 100% 100%, 0 100%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
-.folder-card[data-variant="docs"] .folder-back::before { display: none; }
-
-/* Documents: white paper with a folded corner and lines of text. */
-.folder-doc {
-  position: absolute;
-  overflow: hidden;
-  border-radius: 3.6cqw;
-  background: linear-gradient(170deg, #ffffff, #e9ebef);
-  box-shadow: 0 2cqw 5cqw rgb(0 0 0 / 0.22), inset 0 0 0 1px rgb(0 0 0 / 0.04);
-  clip-path: polygon(0 0, calc(100% - 11cqw) 0, 100% 11cqw, 100% 100%, 0 100%);
-  transform-origin: 50% 100%;
-  transition: transform 460ms cubic-bezier(0.3, 1.35, 0.5, 1);
-}
-.folder-doc-fold {
-  position: absolute;
-  right: 0;
-  top: 0;
-  width: 11cqw;
-  height: 11cqw;
-  border-bottom-left-radius: 2.4cqw;
-  background: linear-gradient(225deg, transparent 50%, #cfd3da 50%, #dfe2e7);
-  box-shadow: -1cqw 1cqw 2cqw rgb(0 0 0 / 0.12);
-}
-.folder-doc-lines { position: absolute; left: 14%; right: 14%; top: 21%; display: grid; gap: 3.4cqw; }
-.folder-doc-lines b { display: flex; gap: 2cqw; }
-.folder-doc-lines i { display: block; height: 2.1cqw; border-radius: 9999px; background: #c9cdd5; }
-.folder-doc-lines b:nth-child(1) i { width: 48%; background: #bfc4cd; }
-.folder-doc-lines b:nth-child(2) i:nth-child(1) { width: 66%; }
-.folder-doc-lines b:nth-child(2) i:nth-child(2) { width: 12%; }
-.folder-doc-lines b:nth-child(3) i:nth-child(1) { width: 34%; }
-.folder-doc-lines b:nth-child(3) i:nth-child(2) { width: 18%; }
-.folder-doc-left { left: 6%; top: 3%; width: 45%; height: 47%; transform: rotate(-10deg); }
-.folder-doc-right { left: 46%; top: 7%; width: 47%; height: 44%; transform: rotate(6deg); }
-
-/* Design-system cards: a colour, the type sample, another colour. */
-.folder-card-chip {
-  position: absolute;
-  border-radius: 3.6cqw;
-  box-shadow: 0 2cqw 5cqw rgb(0 0 0 / 0.25), inset 0 0 0 1px rgb(255 255 255 / 0.15);
-  transform-origin: 50% 100%;
-  transition: transform 460ms cubic-bezier(0.3, 1.35, 0.5, 1);
-}
-.folder-card-violet { left: 6%; top: 20%; width: 26%; height: 28%; background: linear-gradient(160deg, #7b74ff, #5847e6); transform: rotate(-20deg); }
-.folder-card-yellow { left: 66%; top: 16%; width: 26%; height: 30%; background: linear-gradient(160deg, #ffd65c, #f5b524); transform: rotate(12deg); }
-.folder-card-type {
-  left: 31%;
-  top: 2%;
-  z-index: 1;
-  display: grid;
-  width: 36%;
-  height: 40%;
-  place-items: center;
-  background: linear-gradient(170deg, #ffffff, #e6eefc);
-  font-size: 15cqw;
-  font-weight: 650;
-  letter-spacing: -0.04em;
-  color: #1c2f66;
-  transform: rotate(-2deg);
-}
-
-/* The front: frosted glass with a dip where a hand would grab it. */
+/* The front: a closed folder in frosted glass, the back and its tab showing above. */
 .folder-front {
   position: absolute;
   inset: 41% 0 0;
@@ -3058,10 +2998,9 @@ button.sidebar-tree-toggle:hover { color: #fff; }
   transform-origin: 50% 100%;
   transition: transform 420ms cubic-bezier(0.3, 1.25, 0.5, 1);
 }
-.folder-card[data-variant="cards"] .folder-front { inset: 38% 0 0; -webkit-mask: none; mask: none; }
-.folder-card[data-variant="closed"] .folder-front { inset: 24% 0 0; -webkit-mask: none; mask: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), inset 0 0 0 1px rgb(255 255 255 / 0.05), 0 4cqw 10cqw rgb(0 0 0 / 0.35); }
+.folder-card .folder-front { inset: 24% 0 0; -webkit-mask: none; mask: none; box-shadow: inset 0 1px 0 var(--front-edge), inset 0 0 0 1px rgb(255 255 255 / 0.05), 0 4cqw 10cqw rgb(0 0 0 / 0.35); }
 .folder-front-sheen { position: absolute; inset: 0; background: radial-gradient(120% 80% at 30% 0%, rgb(255 255 255 / 0.24), transparent 55%); pointer-events: none; }
-.folder-card[data-variant="closed"] .folder-front-sheen { background: linear-gradient(180deg, rgb(255 255 255 / 0.04), transparent 40%); }
+.folder-card[data-theme="graphite"] .folder-front-sheen { background: linear-gradient(180deg, rgb(255 255 255 / 0.04), transparent 40%); }
 .folder-front-row {
   position: absolute;
   left: 7%;
@@ -3097,40 +3036,36 @@ button.sidebar-tree-toggle:hover { color: #fff; }
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
   backdrop-filter: blur(6px);
 }
-.folder-card[data-variant="closed"] .folder-chip { background: #1d1d1f; color: rgb(255 255 255 / 0.82); font-weight: 600; letter-spacing: 0.04em; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); }
+.folder-card[data-theme="graphite"] .folder-chip { background: #1d1d1f; color: rgb(255 255 255 / 0.82); font-weight: 600; letter-spacing: 0.04em; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); }
 .folder-chip[data-tone="sample"] { color: #ffc59b; }
 .folder-badge { position: absolute; left: 7%; top: 16%; z-index: 2; font-size: 11px; }
-.folder-card[data-variant="cards"] .folder-badge { top: 9%; }
-.folder-card[data-variant="closed"] .folder-badge { left: 7%; top: 12%; }
+.folder-card .folder-badge { left: 7%; top: 12%; }
 /* Blue folders: a big letter, like a type specimen. */
-.folder-glyph {
+/* The project's logo, centred on the front like a label: a glass tile with a soft lift. */
+.folder-mark {
   position: absolute;
   left: 50%;
-  top: 46%;
-  transform: translate(-50%, -50%);
-  font-size: 30cqw;
-  font-weight: 650;
-  line-height: 1;
-  letter-spacing: -0.04em;
-  color: rgb(214 230 255 / 0.9);
-  text-shadow: 0 1.5cqw 4cqw rgb(10 40 140 / 0.35);
-}
-.folder-glyph-rule { position: absolute; left: 12%; right: 12%; bottom: 13%; height: 0.6cqw; border-radius: 9999px; background: rgb(255 255 255 / 0.25); }
-.folder-front-top { position: absolute; right: 6%; top: 10%; }
-/* The project's own logo on the front: small beside the faces, or large in place of the letter. */
-.folder-logo {
-  display: block;
-  flex-shrink: 0;
-  width: 11.5cqw;
-  height: 11.5cqw;
+  top: 40%;
+  display: grid;
+  width: 22cqw;
+  height: 22cqw;
+  place-items: center;
   overflow: hidden;
-  border-radius: 3cqw;
-  background: #fff;
-  box-shadow: 0 1cqw 3cqw rgb(0 0 0 / 0.25), 0 0 0 1px rgb(255 255 255 / 0.35);
+  border-radius: 6cqw;
+  background: linear-gradient(160deg, rgb(255 255 255 / 0.32), rgb(255 255 255 / 0.08));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 0 0 1px rgb(255 255 255 / 0.16), 0 3cqw 8cqw rgb(0 0 0 / 0.28);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  font-size: 10cqw;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  color: rgb(255 255 255 / 0.92);
+  text-shadow: 0 0.5cqw 2cqw rgb(0 0 0 / 0.25);
+  transform: translate(-50%, -50%);
+  transition: transform 420ms cubic-bezier(0.3, 1.25, 0.5, 1);
 }
-.folder-logo img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.folder-logo + .folder-faces { margin-right: auto; }
-.folder-logo-large { position: absolute; left: 50%; top: 46%; width: 24cqw; height: 24cqw; border-radius: 6cqw; transform: translate(-50%, -50%); box-shadow: 0 2cqw 6cqw rgb(10 40 140 / 0.35), 0 0 0 1px rgb(255 255 255 / 0.4); }
+.folder-mark[data-logo] { background: #fff; }
+.folder-mark img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .sidebar-tree-logo { width: 18px; height: 18px; flex-shrink: 0; border-radius: 5px; object-fit: cover; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12); }
 .folder-name { margin-top: 18px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 500; letter-spacing: -0.01em; color: var(--foreground, #fff); }
 .folder-link::after { content: ""; position: absolute; inset: 0; border-radius: 26px; }
@@ -3150,13 +3085,9 @@ button.sidebar-tree-toggle:hover { color: #fff; }
 .folder-card:hover .folder-actions, .folder-card:focus-within .folder-actions, .folder-actions:has([aria-expanded="true"]) { opacity: 1; }
 @media (hover: none) { .folder-actions { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
-  /* Hover: what's inside rises and fans out, the front tips open. */
-  .folder-card:hover .folder-doc-left, .folder-card:focus-within .folder-doc-left { transform: translate(-4%, -9%) rotate(-15deg); }
-  .folder-card:hover .folder-doc-right, .folder-card:focus-within .folder-doc-right { transform: translate(4%, -11%) rotate(10deg); transition-delay: 40ms; }
-  .folder-card:hover .folder-card-violet, .folder-card:focus-within .folder-card-violet { transform: translate(-6%, -10%) rotate(-28deg); }
-  .folder-card:hover .folder-card-type, .folder-card:focus-within .folder-card-type { transform: translateY(-12%) rotate(-4deg); transition-delay: 30ms; }
-  .folder-card:hover .folder-card-yellow, .folder-card:focus-within .folder-card-yellow { transform: translate(6%, -10%) rotate(20deg); transition-delay: 60ms; }
-  .folder-card:hover .folder-front, .folder-card:focus-within .folder-front { transform: rotateX(-14deg); }
+  /* Hover: the front tips open a little and the mark lifts. */
+  .folder-card:hover .folder-mark, .folder-card:focus-within .folder-mark { transform: translate(-50%, -58%); }
+  .folder-card:hover .folder-front, .folder-card:focus-within .folder-front { transform: rotateX(-8deg); }
   .folder-card:active .folder-front { transform: rotateX(-5deg) scale(0.985); }
 }
 

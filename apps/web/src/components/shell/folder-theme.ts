@@ -45,18 +45,9 @@ export function isFolderTheme(value: unknown): value is FolderTheme {
   return typeof value === "string" && (folderThemes as readonly string[]).includes(value);
 }
 
-/** The project's chosen colour, or its default one. */
-export function folderThemeFor(id: string, chosen?: string | null): FolderTheme {
+/** The project's chosen colour, or its default one. Empty projects default to grey. */
+export function folderThemeFor(id: string, chosen?: string | null, empty = false): FolderTheme {
   if (isFolderTheme(chosen)) return chosen;
+  if (empty) return "graphite";
   return defaultThemes[hashOf(id) % defaultThemes.length];
-}
-
-export type FolderVariant = "docs" | "cards" | "closed";
-
-/** What's inside the folder stays the same when its colour changes: papers, design-system cards, or nothing (a closed folder). */
-export function folderVariantFor(id: string): FolderVariant {
-  const theme = folderThemeFor(id);
-  if (theme === "blue") return "cards";
-  if (theme === "graphite") return "closed";
-  return "docs";
 }
