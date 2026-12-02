@@ -15,6 +15,7 @@ import { componentIdentity, summarizeScreenChanges } from "@/src/server/services
 import { screenTasks, type ImplementationTask } from "@/src/server/services/mcp-tasks";
 import { compareImplementation, cropLayer, type LayerBox } from "@/src/server/services/mcp-visual";
 import { objectStore } from "@/src/server/storage/supabase-object-store";
+import { additiveWriteTool, jsonResult, readOnlyTool } from "./tool-meta";
 
 /**
  * MCP tools that let a developer's AI build from a handoff: layer images and icons, the design
@@ -35,7 +36,7 @@ type Asset = LoadedVersion["assets"][number];
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 
 const json = (value: unknown) => ({ type: "text" as const, text: JSON.stringify(value) });
-const textResult = (value: unknown) => ({ content: [json(value)] });
+const textResult = jsonResult;
 const failure = (error: unknown) => ({ isError: true, content: [{ type: "text" as const, text: error instanceof Error ? error.message : "The MCP operation could not be completed." }] });
 
 const value = (measurement: unknown) => {
@@ -156,6 +157,7 @@ export function registerDevReadTools(server: McpServer, workspaceId: string, all
 
   server.registerTool("list_assets", {
     title: "List a screen's icons and images",
+    annotations: readOnlyTool,
     description: "The icons, images and vector shapes on one screen, so you can download them with get_element_image and add them to the code. Vectors inside an icon are listed once, as the icon. `export` says whether Figma's own SVG/PNG export was captured or the image will be cropped from the screenshot.",
     inputSchema: idInput.extend({ versionId: idSchema.optional(), frameId: z.string().min(1).max(256), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(200).default(100) }),
   }, async ({ projectId, handoffId, versionId, frameId, offset, limit }) => {
@@ -163,12 +165,13 @@ export function registerDevReadTools(server: McpServer, workspaceId: string, all
       const version = await loaders.loadVersion(workspaceId, { projectId, handoffId, versionId: versionId ?? await latestVersionId(workspaceId, handoffId) });
       const frame = frameOf(version, frameId);
       const assets = screenAssets(frame.nodes);
-      return textResult({ versionId: version.id, frame: { id: frame.sourceFrameId, name: frame.name }, assets: assets.slice(offset, offset + limit), page: { offset, limit, total: assets.length, hasMore: offset + limit < assets.length } });
+      return textResult({ versionId: version.id, frame: { id: frame.sourceFrameId, name: frame.name }, assets: assets.slice(offset, offset + limit), page: { offset, limit, total: assets.length, hasMore: offset + limit < assets.length, nextOffset: offset + limit < assets.length ? offset + limit : null } });
     } catch (error) { return failure(error); }
   });
 
   server.registerTool("get_element_image", {
     title: "Get a layer's image or icon",
+    annotations: readOnlyTool,
     description: "One layer as an image: the SVG Figma exported (as text, ready to save as a .svg file) or a PNG, with a download link valid for 15 minutes. When Figma's export wasn't captured, the layer is cropped from the screen screenshot at its full capture resolution (it then includes anything drawn over or behind it). Use it for icons and images, and to look closely at one part of a screen.",
     inputSchema: idInput.extend({
       versionId: idSchema.optional(),
@@ -209,6 +212,7 @@ export function registerDevReadTools(server: McpServer, workspaceId: string, all
 
   server.registerTool("get_implementation_tasks", {
     title: "Get the design changes as tasks",
+    annotations: readOnlyTool,
     description: "A handoff's design changes as a to-do list for the code: one task per new or removed screen and per added, removed, moved or edited layer, each with what to do, the changes (field: before → after), code-ready CSS for the new design (design tokens as CSS variables), the code file linked to it, and its progress. Defaults to the latest version against the one before (or the whole first version). Filter by frameId or status; mark tasks with report_progress.",
     inputSchema: idInput.extend({
       fromVersionId: idSchema.optional(),
@@ -266,6 +270,7 @@ export function registerDevReadTools(server: McpServer, workspaceId: string, all
 
   server.registerTool("start_implementation_check", {
     title: "Get a link to upload a screenshot of the build",
+    annotations: readOnlyTool,
     description: "Step 1 of checking the built UI against the design. Returns an upload URL and a checkToken. Take a screenshot of the built screen (ideally at the design width, or exactly 2×/3×), upload it with the given curl command (PNG, JPEG or WebP, up to 15 MB), then call check_implementation with the checkToken. Clients without a shell can pass a small screenshot as imageBase64 to check_implementation instead.",
     inputSchema: z.object({}),
   }, async () => {
@@ -284,6 +289,7 @@ export function registerDevReadTools(server: McpServer, workspaceId: string, all
 
   server.registerTool("check_implementation", {
     title: "Check the built UI against the design",
+    annotations: readOnlyTool,
     description: "Compare a screenshot of the built screen (or one built component, with elementId) with the design. Returns how closely it matches, numbered regions that differ with the design layers there and the CSS they should have, notes on scale and offset, and one image: the design and the build side by side with each difference boxed. Fix the regions, take a new screenshot and check again. Pass checkToken from start_implementation_check, or imageBase64 for small screenshots.",
     inputSchema: idInput.extend({
       versionId: idSchema.optional(),
@@ -394,6 +400,7 @@ export function registerDevWriteTools(server: McpServer, input: { workspaceId: s
   const loaders = scopedLoaders(input.allowedHandoffIds);
   server.registerTool("report_progress", {
     title: "Report progress on a design task",
+    annotations: additiveWriteTool,
     description: "Mark a task from get_implementation_tasks as in_progress, done or skipped (or back to todo), with the file you changed and a short note. The task list shows it from then on. When done or skipped, a comment is also pinned to that layer in Handoff so designers see it (set tellTeam false to skip the comment).",
     inputSchema: idInput.extend({
       versionId: idSchema.describe("The `to` version id from get_implementation_tasks."),

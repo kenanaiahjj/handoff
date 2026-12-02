@@ -9,10 +9,14 @@ const fixture = await createPostgresTestFixture();
 const { pool, database } = fixture;
 
 await pool.query(`
+  CREATE TABLE workspace (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_by_user_id TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE implementation_link (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, target_kind TEXT NOT NULL, target_id TEXT NOT NULL, target_name TEXT, code_component TEXT, code_path TEXT NOT NULL, notes TEXT, created_by_user_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE (workspace_id, target_kind, target_id));
+  CREATE TABLE project_member (project_id TEXT NOT NULL, workspace_id TEXT NOT NULL, email TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'exec', added_by_user_id TEXT, created_at TEXT NOT NULL, PRIMARY KEY (project_id, email));
+  CREATE TABLE handoff_invite (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, handoff_id TEXT NOT NULL, email TEXT NOT NULL, token_hash TEXT NOT NULL, expires_at TEXT, revoked_at TEXT, invited_by_user_id TEXT NOT NULL, created_at TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'exec');
   CREATE TABLE workspace_membership (workspace_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL, created_at TEXT NOT NULL);
   CREATE TABLE workspace_mcp_token (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, created_by_user_id TEXT NOT NULL, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, scopes_json TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT, created_at TEXT NOT NULL, last_used_at TEXT);
-  CREATE TABLE project (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, name TEXT NOT NULL, rules_json TEXT NOT NULL, pd_in_charge_user_id TEXT, created_at TEXT NOT NULL);
-  CREATE TABLE handoff (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, project_id TEXT NOT NULL, name TEXT NOT NULL, created_at TEXT NOT NULL, review_share_id TEXT, published_version_id TEXT, published_at TEXT, published_by_user_id TEXT, sharing_mode TEXT NOT NULL DEFAULT 'workspace', review_status TEXT NOT NULL DEFAULT 'draft', review_status_at TEXT, review_status_by_user_id TEXT);
+  CREATE TABLE project (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, name TEXT NOT NULL, rules_json TEXT NOT NULL, pd_in_charge_user_id TEXT, folder_color TEXT, created_at TEXT NOT NULL);
+  CREATE TABLE handoff (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, project_id TEXT NOT NULL, name TEXT NOT NULL, created_at TEXT NOT NULL, review_share_id TEXT, published_version_id TEXT, published_at TEXT, published_by_user_id TEXT, sharing_mode TEXT NOT NULL DEFAULT 'workspace', review_status TEXT NOT NULL DEFAULT 'draft', review_status_at TEXT, review_status_by_user_id TEXT, archived_at TEXT);
   CREATE TABLE handoff_version (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, handoff_id TEXT NOT NULL, version_label TEXT NOT NULL, release_note TEXT, source TEXT NOT NULL, source_file_id TEXT NOT NULL, source_revision_id TEXT, captured_at TEXT NOT NULL, content_hash TEXT NOT NULL, visual_only BOOLEAN NOT NULL, snapshot_json TEXT NOT NULL, created_by_user_id TEXT NOT NULL, created_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS handoff_version_snapshot (version_id TEXT PRIMARY KEY, encoding TEXT NOT NULL, compressed BYTEA NOT NULL, raw_bytes INTEGER NOT NULL, frame_index TEXT NOT NULL);
   CREATE TABLE handoff_frame_replacement (handoff_id TEXT NOT NULL, workspace_id TEXT NOT NULL, baseline_version_id TEXT NOT NULL, new_version_id TEXT NOT NULL, before_frame_id TEXT NOT NULL, after_frame_id TEXT NOT NULL, confirmed_by_user_id TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -249,6 +253,8 @@ for (const [workspaceId, projectId, handoffId] of [
     .run(handoffId, workspaceId, projectId, "Checkout handoff", now, null);
 }
 
+await database.prepare("INSERT INTO workspace (id, name, created_by_user_id, created_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?)")
+  .run(workspaceA, "Workspace A", "designer-a", now, workspaceB, "Workspace B", "designer-b", now);
 await database.prepare("INSERT INTO workspace_membership (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)")
   .run(workspaceA, "designer-a", "designer", now);
 await database.prepare("INSERT INTO workspace_membership (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)")
@@ -386,7 +392,7 @@ test("an MCP client can initialize, discover read-scoped tools, and read an immu
   });
   assert.equal(discovery.response.status, 200, JSON.stringify(discovery.body));
   const toolNames = discovery.body.result.tools.map((tool) => tool.name);
-  for (const name of ["list_handoffs", "list_project_team", "list_frames", "list_elements", "get_snapshot", "get_measurements", "get_token_bindings", "get_version_diff", "list_comments", "get_naming_convention"]) {
+  for (const name of ["list_handoffs", "list_project_team", "list_frames", "list_elements", "get_snapshot", "get_element", "get_token_bindings", "list_workspaces", "get_version_diff", "list_comments", "get_naming_convention"]) {
     assert.ok(toolNames.includes(name), `${name} should be discoverable with handoffs:read`);
   }
   assert.ok(!toolNames.includes("link_task"), "read-only clients must not discover task-link writes");
@@ -441,11 +447,11 @@ test("an MCP client can initialize, discover read-scoped tools, and read an immu
   await database.prepare("DELETE FROM handoff_version WHERE id = ?").run(typographyVersionId);
 
   const measurementsResponse = await callRpc("tools/call", {
-    name: "get_measurements",
-    arguments: { projectId: projectA, handoffId: handoffA, versionId: versionH, frameId: frameA, sourceNodeId: nodeA.sourceNodeId },
+    name: "get_element",
+    arguments: { projectId: projectA, handoffId: handoffA, versionId: versionH, frameId: frameA, elementId: nodeA.sourceNodeId },
   }, { ...options, protocolVersion: initialized.body.result.protocolVersion });
   assert.equal(measurementsResponse.response.status, 200, JSON.stringify(measurementsResponse.body));
-  const measurements = parseToolText(measurementsResponse.body);
+  const measurements = parseToolText(measurementsResponse.body).measurements;
   assert.equal(measurements.bounds.width.value, 120);
   assert.equal(measurements.layoutBounds.x.value, 20.25);
   assert.equal(measurements.layoutBounds.width.value, 120.75);
@@ -701,12 +707,12 @@ test("MCP screens, comments, findings, and linked tasks page every record", asyn
     projectId: projectA, handoffId: handoffA, versionId: versionI, offset: 100,
   })).body);
   assert.equal(firstFindings.findings.length, 100);
-  assert.equal(firstFindings.findingPage.total, recordCount * 11);
-  assert.equal(firstFindings.findingPage.nextOffset, 100);
+  assert.equal(firstFindings.page.total, recordCount * 11);
+  assert.equal(firstFindings.page.nextOffset, 100);
   assert.equal(firstFindings.findings[0].status, "resolved");
   assert.equal(firstFindings.findings[0].note, "Reviewed");
   assert.equal(secondFindings.findings.length, 100);
-  assert.equal(secondFindings.findingPage.offset, 100);
+  assert.equal(secondFindings.page.offset, 100);
 
   await database.prepare("UPDATE project SET rules_json = ? WHERE id = ?").run(JSON.stringify({
     allowedSpacing: [],
@@ -735,17 +741,17 @@ test("MCP screens, comments, findings, and linked tasks page every record", asyn
   let evidencePage = parseToolText((await callTool("get_changelog_evidence", evidenceArgs)).body);
   assert.equal(evidencePage.evidence.length, 100);
   assert.ok(Buffer.byteLength(JSON.stringify(evidencePage), "utf8") < 250_000);
-  assert.equal(evidencePage.evidencePage.total > recordCount, true);
-  assert.equal(evidencePage.evidencePage.nextOffset, 100);
+  assert.equal(evidencePage.page.total > recordCount, true);
+  assert.equal(evidencePage.page.nextOffset, 100);
   const evidence = [...evidencePage.evidence];
-  while (evidencePage.evidencePage.hasMore) {
+  while (evidencePage.page.hasMore) {
     evidencePage = parseToolText((await callTool("get_changelog_evidence", {
       ...evidenceArgs,
-      offset: evidencePage.evidencePage.nextOffset,
+      offset: evidencePage.page.nextOffset,
     })).body);
     evidence.push(...evidencePage.evidence);
   }
-  assert.equal(evidence.length, evidencePage.evidencePage.total);
+  assert.equal(evidence.length, evidencePage.page.total);
   assert.equal(new Set(evidence.map((item) => item.id)).size, evidence.length);
   assert.equal(evidence.filter((item) => item.kind === "frame").length, recordCount);
   assert.equal(evidence.filter((item) => item.kind === "comment").length, recordCount);
@@ -999,4 +1005,73 @@ test("a connected AI client can save evidence from reviewer-confirmed screen and
   assert.equal(savedResponse.body.result.isError, undefined, savedResponse.body.result.content?.[0]?.text);
   const saved = parseToolText(savedResponse.body);
   assert.deepEqual(saved.evidence.map((item) => item.id), [evidence.id]);
+});
+
+test("tools say whether they only read, and list tools return structured pages", async () => {
+  const tools = (await callRpc("tools/list", {})).body.result.tools;
+  const byName = new Map(tools.map((tool) => [tool.name, tool]));
+  for (const name of ["list_projects", "get_element", "compare_screen", "get_implementation_tasks", "list_workspaces"]) {
+    assert.equal(byName.get(name)?.annotations?.readOnlyHint, true, `${name} should be marked read-only`);
+  }
+  assert.equal(byName.get("link_task").annotations.readOnlyHint, false);
+  assert.equal(byName.get("link_task").annotations.destructiveHint, false);
+  for (const removed of ["get_measurements", "get_canvas_overview", "unlink_implementation"]) assert.ok(!byName.has(removed), `${removed} was merged into another tool`);
+  assert.ok(byName.get("list_projects").outputSchema, "list_projects declares its output");
+
+  const projects = (await callTool("list_projects", {})).body.result;
+  assert.ok(projects.structuredContent, JSON.stringify(projects));
+  assert.deepEqual(projects.structuredContent, JSON.parse(projects.content[0].text));
+  assert.equal(projects.structuredContent.page.offset, 0);
+});
+
+test("the AI client's tools follow its person's workspace role, for tokens too", async () => {
+  const memberRole = async (userId, role) => {
+    await database.prepare("DELETE FROM workspace_membership WHERE workspace_id = ? AND user_id = ?").run(workspaceA, userId);
+    await database.prepare("INSERT INTO workspace_membership (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)").run(workspaceA, userId, role, now);
+  };
+  await database.prepare(`INSERT INTO "user" (id, name, email) VALUES ('role-person', 'Role Person', 'role@example.com') ON CONFLICT DO NOTHING`).run();
+  const full = await createWorkspaceMcpToken({
+    workspaceId: workspaceA, createdBy: "role-person", name: "role fixture",
+    scopes: ["handoffs:read", "comments:write", "changelog:write", "tasks:write", "implementation:write"], expiresInDays: 1,
+  });
+  const toolNames = async () => (await callRpc("tools/list", {}, { token: full.token })).body.result.tools.map((tool) => tool.name);
+  try {
+    await memberRole("role-person", "developer");
+    let names = await toolNames();
+    for (const name of ["link_implementation", "report_progress", "create_comment", "link_task"]) assert.ok(names.includes(name), `developers get ${name}`);
+
+    await memberRole("role-person", "reviewer");
+    names = await toolNames();
+    for (const name of ["link_implementation", "report_progress"]) assert.ok(!names.includes(name), `reviewers don't get ${name}`);
+    for (const name of ["create_comment", "save_changelog_draft", "link_task", "list_projects"]) assert.ok(names.includes(name), `reviewers keep ${name}`);
+  } finally {
+    await database.prepare("DELETE FROM workspace_membership WHERE user_id = 'role-person'").run();
+  }
+});
+
+test("list_workspaces names the connected workspace and how to reach the others", async () => {
+  const result = (await callTool("list_workspaces", {})).body.result.structuredContent;
+  assert.equal(result.connectedWorkspaceId, workspaceA);
+  assert.deepEqual(result.workspaces.map((workspace) => [workspace.name, workspace.connected]), [["Workspace A", true]]);
+  assert.match(result.workspaces[0].connectUrl, new RegExp(`/api/mcp\\?workspaceId=${workspaceA}$`));
+  assert.match(result.note, /one workspace only/);
+});
+
+test("handoffs and the naming handbook are attachable resources, and prompts cover the common jobs", async () => {
+  const listed = (await callRpc("resources/list", {})).body.result.resources;
+  assert.ok(listed.some((resource) => resource.uri === "handoff://naming-convention"));
+  const handoff = listed.find((resource) => resource.uri === `handoff://handoffs/${handoffA}`);
+  assert.ok(handoff, JSON.stringify(listed));
+
+  const read = (await callRpc("resources/read", { uri: `handoff://handoffs/${handoffA}` })).body.result.contents[0];
+  const summary = JSON.parse(read.text);
+  assert.equal(summary.handoffId, handoffA);
+  assert.equal(summary.projectId, projectA);
+  assert.ok(summary.versions.length > 0);
+
+  const templates = (await callRpc("resources/templates/list", {})).body.result.resourceTemplates.map((template) => template.uriTemplate);
+  assert.ok(templates.includes("handoff://versions/{versionId}/screens/{frameId}"));
+
+  const prompts = (await callRpc("prompts/list", {})).body.result.prompts.map((prompt) => prompt.name);
+  for (const name of ["implement_handoff", "review_changes", "write_changelog", "rename_layers"]) assert.ok(prompts.includes(name), name);
 });

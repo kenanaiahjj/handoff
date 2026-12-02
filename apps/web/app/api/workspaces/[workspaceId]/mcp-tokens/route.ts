@@ -7,6 +7,7 @@ import {
 } from "@/src/server/repositories/mcp-tokens";
 import { requireWorkspaceRole, WorkspaceAccessError, workspaceRoles } from "@/src/server/workspace-access";
 import { canSeeWholeWorkspace } from "@/src/server/services/review-visibility";
+import { scopesForRole } from "@/src/server/services/mcp-access";
 
 type McpTokensRoute = { params: Promise<{ workspaceId: string }> };
 
@@ -37,6 +38,8 @@ export async function POST(request: Request, context: McpTokensRoute) {
     const actor = await requireWorkspaceRole(request, workspaceId, [...workspaceRoles]);
     const parsed = createSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return Response.json({ error: "Check the token name, scopes, and expiry." }, { status: 400 });
+    const notAllowed = parsed.data.scopes.filter((scope) => !scopesForRole(actor.role, [scope]).length);
+    if (notAllowed.length) return Response.json({ error: `Your role can't give a token ${notAllowed.join(", ")}.` }, { status: 403 });
     const created = (await createWorkspaceMcpToken({ workspaceId, createdBy: actor.userId, ...parsed.data }));
     return Response.json(created, { status: 201 });
   } catch (error) {
