@@ -37,6 +37,16 @@ test("only this server's approval page may be opened", () => {
   assert.equal(isConnectPageUrl(42, origin), false);
 });
 
+test("validates the approval link in Figma's sandbox without the URL constructor", () => {
+  const savedURL = globalThis.URL;
+  try {
+    globalThis.URL = undefined;
+    assert.equal(isConnectPageUrl(`${origin}/plugin/connect?request=${requestId}`, origin), true);
+  } finally {
+    globalThis.URL = savedURL;
+  }
+});
+
 test("picks the saved destination while it still exists, else a sensible default", () => {
   assert.deepEqual(resolveDestination(workspaces, null), { workspaceId: "w1", projectId: "p1", handoffId: "h1" });
   assert.deepEqual(resolveDestination(workspaces, { workspaceId: "w1", projectId: "p2" }), { workspaceId: "w1", projectId: "p2", handoffId: newHandoffValue });

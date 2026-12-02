@@ -2,14 +2,19 @@
 // placeholder. Don't spell the placeholder here: the stamp would replace it too.
 const buildIdPattern = /^[0-9a-f]{12}$/;
 
+// Built from strings: code.ts runs in Figma's main sandbox, which has no URL constructor.
+function onOrigin(handoffOrigin: string, path: string) {
+  return `${handoffOrigin.replace(/\/+$/, "")}${path}`;
+}
+
 /** Where the plugin asks the server which build it currently hands out. */
 export function pluginVersionUrl(handoffOrigin: string) {
-  return new URL("/api/capture-sessions/plugin-version", handoffOrigin).toString();
+  return onOrigin(handoffOrigin, "/api/capture-sessions/plugin-version");
 }
 
 /** Where "Get update" sends people: the Figma integration page, with the download button. */
 export function pluginUpdatePageUrl(handoffOrigin: string) {
-  return new URL("/integrations?open=figma", handoffOrigin).toString();
+  return onOrigin(handoffOrigin, "/integrations?open=figma");
 }
 
 /**

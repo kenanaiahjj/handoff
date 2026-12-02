@@ -18,3 +18,14 @@ test("version and update addresses stay on the plugin's server", () => {
   assert.equal(pluginVersionUrl("https://handoff.example.com"), "https://handoff.example.com/api/capture-sessions/plugin-version");
   assert.equal(pluginUpdatePageUrl("https://handoff.example.com"), "https://handoff.example.com/integrations?open=figma");
 });
+
+test("builds its links in Figma's sandbox without the URL constructor", () => {
+  const savedURL = globalThis.URL;
+  try {
+    globalThis.URL = undefined;
+    assert.equal(pluginUpdatePageUrl("https://handoff.example/"), "https://handoff.example/integrations?open=figma");
+    assert.equal(pluginVersionUrl("https://handoff.example"), "https://handoff.example/api/capture-sessions/plugin-version");
+  } finally {
+    globalThis.URL = savedURL;
+  }
+});

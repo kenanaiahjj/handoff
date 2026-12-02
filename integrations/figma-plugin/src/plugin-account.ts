@@ -54,12 +54,17 @@ export function connectPageUrl(origin: string, requestId: string) {
 /** Only this server's own approval page may be opened from the plugin. */
 export function isConnectPageUrl(value: unknown, origin: string) {
   if (typeof value !== "string") return false;
-  try {
-    const url = new URL(value);
-    return url.origin === new URL(origin).origin && url.pathname === "/plugin/connect" && /^[0-9a-f-]{36}$/i.test(url.searchParams.get("request") ?? "");
-  } catch {
-    return false;
+  // The main Figma plugin sandbox doesn't expose the browser URL constructor.
+  const prefix = `${origin.replace(/\/+$/, "")}/plugin/connect?`;
+  if (!value.startsWith(prefix)) return false;
+
+  let requestId: string | null = null;
+  for (const parameter of value.slice(prefix.length).split("&")) {
+    const separator = parameter.indexOf("=");
+    if (separator < 0 || parameter.slice(0, separator) !== "request" || requestId !== null) continue;
+    requestId = parameter.slice(separator + 1);
   }
+  return /^[0-9a-f-]{36}$/i.test(requestId ?? "");
 }
 
 export async function startSignIn(origin: string, fetcher: Fetcher = fetch): Promise<SignInRequest> {
