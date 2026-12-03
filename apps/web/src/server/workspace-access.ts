@@ -1,15 +1,9 @@
 import { getSessionForHeaders } from "./auth-session";
 import { getDatabase } from "./db";
-import { isWorkspaceRoleAllowed } from "./services/workspace-role-policy";
+import { isWorkspaceRoleAllowed, workspaceRoles } from "./services/workspace-role-policy";
 import { visibleHandoffIds } from "./services/review-visibility";
 
-export const workspaceRoles = [
-  "owner",
-  "designer",
-  "reviewer",
-  "developer",
-  "qa",
-] as const;
+export { workspaceRoles };
 
 export type WorkspaceRole = (typeof workspaceRoles)[number];
 
