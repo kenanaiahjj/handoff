@@ -14,6 +14,15 @@ test("screens copied together line up in a row, without the empty canvas between
 test("a markup snapshot covers every screen a stroke touches", () => {
   const screens = [screen("a", 0, 0), screen("b", 200, 0), screen("c", 400, 0)];
   const strokes = [{ id: "1", color: "#f00", width: 4, highlighter: false, points: [[50, 50], [250, 60]] }];
-  assert.deepEqual(snapshotArea(strokes, screens), { x: 0, y: 0, width: 300, height: 200 });
-  assert.equal(snapshotArea([], screens), null);
+  assert.deepEqual(snapshotArea({ strokes, notes: [] }, screens), { x: 0, y: 0, width: 300, height: 200 });
+  assert.equal(snapshotArea({ strokes: [], notes: [] }, screens), null);
+});
+
+test("a markup snapshot also covers the screen a sticky note sits on", () => {
+  const screens = [screen("a", 0, 0), screen("b", 200, 0), screen("c", 400, 0)];
+  const note = { id: "n", x: 420, y: 20, text: "Spacing?" };
+  const area = snapshotArea({ strokes: [], notes: [note] }, screens);
+  assert.equal(area.x, 400);
+  assert.equal(area.y, 0);
+  assert.ok(area.width >= 100 && area.height >= 200, "the whole of screen c is in the snapshot");
 });

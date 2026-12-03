@@ -65,6 +65,7 @@ function compareMarkup() {
     initialRouteState: { fromVersionId: "before", toVersionId: "after", frameId: "screen-1", mode: "side-by-side" },
     initialResult: result,
     compareScreenRequest: null,
+    changeHighlightBoundsByFrame: {},
     onComparisonChange() {},
     onComparisonFrameSelect() {},
     onRouteStateChange() {},

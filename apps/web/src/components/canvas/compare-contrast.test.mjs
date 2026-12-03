@@ -49,13 +49,13 @@ test("version-size metadata meets WCAG AA on the canvas", () => {
 });
 
 test("mobile screen selectors announce each screen's change status", () => {
-  const selectors = frameNavigatorSource.slice(
-    frameNavigatorSource.indexOf("{visibleFrames.map"),
-    frameNavigatorSource.indexOf("{!visibleFrames.length"),
-  );
+  // Each screen row is drawn by renderScreen (rows may be grouped into section folders).
+  const start = frameNavigatorSource.indexOf("function renderScreen(");
+  const selectors = frameNavigatorSource.slice(start, frameNavigatorSource.indexOf("{!visibleFrames.length", start));
 
+  assert.ok(start >= 0, "FrameNavigator draws screen rows with renderScreen");
   assert.notEqual(selectors, "");
   assert.match(selectors, /<button\s+aria-pressed=\{selected\}/);
   assert.match(selectors, /\{statusLabel\}/);
-  assert.match(selectors, /<span className="sr-only">Screen \{index \+ 1\} of \{screens\.length\}<\/span>/);
+  assert.match(selectors, /<span className="sr-only">Screen \{index \+ 1\} of \{screens\.length\}/);
 });

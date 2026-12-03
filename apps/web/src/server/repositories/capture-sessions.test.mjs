@@ -18,7 +18,9 @@ test("capture sessions allow one hour for large Figma captures", () => {
   assert.equal(lifetimeMs, 60 * 60 * 1000);
 });
 
-test("Figma setup copy tells designers the token expires after one hour", () => {
-  assert.match(setupForm, /expires in one hour and works once/i);
+test("Figma setup copy tells designers the token works once and when it expires", () => {
+  // The time shown comes from the session's real expiresAt (one hour, checked above), not fixed wording.
+  assert.match(setupForm, /setExpiresAt\(result\.expiresAt\)/);
+  assert.match(setupForm, /Works once\{expiresTime \? <>.*Expires at \{expiresTime\}/);
   assert.doesNotMatch(setupForm, /expires in 10 minutes/i);
 });
