@@ -1835,7 +1835,9 @@ export function HandoffCanvas({
     });
   }
 
-  const hasChangeHighlights = changedNodeIds.length > 0 || Object.values(frameStatuses).some((status) => status === "changed" || status === "added");
+  // Screens with no match in a selection-only before capture still show as New on the canvas.
+  const hasChangeHighlights = changedNodeIds.length > 0 ||
+    Object.values(frameStatuses).some((status) => status === "changed" || status === "added" || status === "only-in-after-capture");
   const detailsPanelVisible = isMobile ? mobilePanelOpen : detailsOpen;
 
   const metaParts = [
