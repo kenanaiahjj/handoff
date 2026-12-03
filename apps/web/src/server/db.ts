@@ -220,6 +220,51 @@ export function databasePoolMax(env: NodeJS.ProcessEnv = process.env) {
   return env.VERCEL ? Math.min(size, MAX_SERVERLESS_POOL_SIZE) : size;
 }
 
+/** The database (or Supabase's pooler) is at its connection limit; it passes once requests finish. */
+export function isConnectionLimitError(error: unknown) {
+  const candidate = error as { code?: unknown; message?: unknown } | null;
+  if (candidate?.code === "53300") return true; // too_many_connections
+  return typeof candidate?.message === "string" &&
+    /EMAXCONN|max client connections|too many clients|remaining connection slots/i.test(candidate.message);
+}
+
+export const connectionRetryDelaysMs = [100, 300, 700, 1500] as const;
+
+type ConnectCallback = (error: Error | undefined, client?: PoolClient, done?: (release?: Error | boolean) => void) => void;
+
+/**
+ * A burst of requests (a big canvas loading every screen at once) can fill the pooler's 200
+ * connections for a moment. Opening a connection is retried a few times with a short, jittered wait
+ * instead of failing the request. Only opening is retried: no query has run, so it is always safe.
+ * pg's pool.query opens its connection through pool.connect(callback), so both forms are covered.
+ */
+export function retryConnectionsWhenFull(
+  pool: Pool,
+  delaysMs: readonly number[] = connectionRetryDelaysMs,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+) {
+  const connectOnce = pool.connect.bind(pool) as () => Promise<PoolClient>;
+  const connectWithRetry = async () => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await connectOnce();
+      } catch (error) {
+        if (attempt >= delaysMs.length || !isConnectionLimitError(error)) throw error;
+        await sleep(Math.round(delaysMs[attempt] * (0.75 + Math.random() * 0.5)));
+      }
+    }
+  };
+  pool.connect = ((callback?: ConnectCallback) => {
+    if (!callback) return connectWithRetry();
+    connectWithRetry().then(
+      (client) => callback(undefined, client, (release) => client.release(release)),
+      (error: Error) => callback(error),
+    );
+    return undefined;
+  }) as Pool["connect"];
+  return pool;
+}
+
 function createPool() {
   const connectionString = process.env.DATABASE_URL?.trim();
   if (!connectionString) {
@@ -227,7 +272,7 @@ function createPool() {
   }
   const supabaseCa = process.env.SUPABASE_DB_SSL_CA?.trim();
 
-  return new Pool({
+  return retryConnectionsWhenFull(new Pool({
     connectionString,
     // One connection made every query on an instance wait in line (SQLite never had to), and a long
     // transaction could time out unrelated requests. Supabase's transaction pooler multiplexes these.
@@ -237,7 +282,7 @@ function createPool() {
     ssl: isLocalDatabaseUrl(connectionString)
       ? false
       : { rejectUnauthorized: true, ...(supabaseCa ? { ca: supabaseCa } : {}) },
-  });
+  }));
 }
 
 /** Return the shared PostgreSQL pool. The Supabase transaction pooler needs no session state. */

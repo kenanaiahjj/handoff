@@ -7,6 +7,7 @@ import type { CanvasFrameChangeStatus, CanvasFrameOption, FrameComparisonSummary
 import { VersionCompare, type CompareResult, type VersionOption } from "./VersionCompare";
 import { updateCompareRouteUrl, type CompareRouteState } from "./compare-state";
 import { ChangesListView } from "./ChangesListView";
+import { loadComparisonWithRetry } from "./compare-retry";
 import { unpackCanvasNodes, type PackedCanvasNode } from "./canvas-node-summary";
 
 /** A screen as the server sends it: element summaries packed (see packCanvasNodes). */
@@ -143,18 +144,20 @@ export function HandoffReview({
   const visibleComparison = previousVersion ? comparison : null;
   const visibleInitialCompareResult = previousVersion ? initialCompareResult : null;
 
+  // Bumped to load the comparison again after it gave up (back on the tab, or back online).
+  const [compareReload, setCompareReload] = useState(0);
+  const [compareFailed, setCompareFailed] = useState(false);
+
   useEffect(() => {
     if (!previousVersion) return;
 
     const controller = new AbortController();
     const endpoint = `${compareEndpointBase}?from=${encodeURIComponent(previousVersion.id)}&to=${encodeURIComponent(selectedVersionId)}`;
 
-    fetch(endpoint, { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        const payload = await response.json() as CompareResult | { error?: string };
-        if (!response.ok || !("diff" in payload) || !("frames" in payload)) {
-          throw new Error("error" in payload ? payload.error ?? "Could not load this comparison." : "Could not load this comparison.");
-        }
+    // Retried on a brief server hiccup, so the Changes highlights don't vanish for a busy moment.
+    loadComparisonWithRetry<CompareResult>(endpoint, { signal: controller.signal })
+      .then((payload) => {
+        setCompareFailed(false);
         setInitialCompareResult(payload);
         setComparison({
           diff: payload.diff,
@@ -166,10 +169,29 @@ export function HandoffReview({
         if (cause instanceof DOMException && cause.name === "AbortError") return;
         setComparison(null);
         setInitialCompareResult(null);
+        setCompareFailed(true);
       });
 
     return () => controller.abort();
-  }, [compareEndpointBase, previousVersion, selectedVersionId]);
+  }, [compareEndpointBase, previousVersion, selectedVersionId, compareReload]);
+
+  // Still failing after the retries: try again when the person comes back to the tab or reconnects.
+  useEffect(() => {
+    if (!compareFailed) return;
+    const retry = () => {
+      if (document.visibilityState !== "visible" || !navigator.onLine) return;
+      setCompareFailed(false);
+      setCompareReload((count) => count + 1);
+    };
+    window.addEventListener("online", retry);
+    window.addEventListener("focus", retry);
+    document.addEventListener("visibilitychange", retry);
+    return () => {
+      window.removeEventListener("online", retry);
+      window.removeEventListener("focus", retry);
+      document.removeEventListener("visibilitychange", retry);
+    };
+  }, [compareFailed]);
 
   const frameStatuses = useMemo<Record<string, CanvasFrameChangeStatus>>(() => Object.fromEntries(
     (visibleComparison?.toVersionId === selectedVersionId ? visibleComparison.diff.frames : []).map((frame) => [frame.frameId, frame.status]),
