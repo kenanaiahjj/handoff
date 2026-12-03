@@ -1836,8 +1836,11 @@ export function HandoffCanvas({
   }
 
   // Screens with no match in a selection-only before capture still show as New on the canvas.
-  const hasChangeHighlights = changedNodeIds.length > 0 ||
-    Object.values(frameStatuses).some((status) => status === "changed" || status === "added" || status === "only-in-after-capture");
+  const changedScreenCount = Object.values(frameStatuses)
+    .filter((status) => status === "changed" || status === "added" || status === "only-in-after-capture").length;
+  const hasChangeHighlights = changedNodeIds.length > 0 || changedScreenCount > 0;
+  // Changed layers when there are any; otherwise the screens that are new or changed.
+  const changeCount = changedNodeIds.length || changedScreenCount;
   const detailsPanelVisible = isMobile ? mobilePanelOpen : detailsOpen;
 
   const metaParts = [
@@ -2426,7 +2429,7 @@ export function HandoffCanvas({
                 type="button"
               >
                 <ChangesIcon /><span className="max-xl:sr-only">Changes</span>
-                {changedNodeIds.length ? <span className="canvas-tool-count">{changedNodeIds.length}</span> : null}
+                {changeCount ? <span className="canvas-tool-count">{changeCount}</span> : null}
               </button>
             ) : null}
             {showChanges && changedNodeIds.length ? (
