@@ -253,7 +253,7 @@ export async function POST(request: Request) {
   }
 
   // Unchanged files point at the copies the latest version stores. They must really be that
-  // version's files, byte for byte, and the handoff must not have moved on since they were checked.
+  // version's files, byte for byte (names may differ), and the handoff must not have moved on since.
   const reusedStored = new Map<string, { fileName: string; contentType: string; sizeBytes: number; sha256: string; width: number | null; height: number | null }>();
   if (reusedVersionId) {
     if (reusedVersionId !== await latestHandoffVersionId(database, session.workspaceId, session.handoffId)) {
@@ -274,7 +274,8 @@ export async function POST(request: Request) {
   for (const asset of snapshot.assets) {
     if (Object.hasOwn(reusedKeys, asset.key)) {
       const stored = reusedStored.get(reusedKeys[asset.key]);
-      if (!stored || stored.fileName !== asset.fileName || stored.contentType !== asset.contentType ||
+      // Same bytes, whatever the file is called now; the new version keeps the new name.
+      if (!stored || stored.contentType !== asset.contentType ||
           stored.sizeBytes !== asset.sizeBytes || stored.sha256 !== asset.sha256 ||
           (stored.width ?? null) !== (asset.width ?? null) || (stored.height ?? null) !== (asset.height ?? null)) {
         return jsonResponse({ error: `"${asset.fileName}" doesn't match the stored copy. Upload again.`, code: "reused_assets_stale" }, { status: 409 });

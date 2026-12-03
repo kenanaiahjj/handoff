@@ -199,7 +199,9 @@ export async function createHandoffVersion(input: CreateHandoffVersionInput) {
       .get(input.workspaceId, input.reuseAssetsFromVersionId, reuseObjectKey)) as
       | { fileName: string; contentType: string; sizeBytes: number; sha256: string; width: number | null; height: number | null }
       | undefined;
-    if (!source || source.fileName !== asset.fileName || source.contentType !== asset.contentType ||
+    // The same bytes, checked field by field. The name may differ (frame files are numbered by their
+    // place on the page); the new version stores the new name and points at the same object.
+    if (!source || source.contentType !== asset.contentType ||
         source.sizeBytes !== asset.sizeBytes || source.sha256 !== asset.sha256 ||
         source.width !== (asset.width ?? null) || source.height !== (asset.height ?? null)) {
       throw new Error(`Reusable asset metadata does not match for "${asset.key}".`);

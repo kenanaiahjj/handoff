@@ -45,16 +45,18 @@ export async function findStoredCaptureAssets(
   if (!versionId || !input.assets.length) return { versionId, objectKeys: {} };
   const rows = (await database
     .prepare(
-      `SELECT object_key AS "objectKey", file_name AS "fileName", content_type AS "contentType", size_bytes AS "sizeBytes", sha256
+      `SELECT object_key AS "objectKey", content_type AS "contentType", size_bytes AS "sizeBytes", sha256
        FROM handoff_asset WHERE workspace_id = ? AND handoff_version_id = ? AND sha256 = ANY(?)`,
     )
     .all(input.workspaceId, versionId, [...new Set(input.assets.map((asset) => asset.sha256))])) as Array<{
-      objectKey: string; fileName: string; contentType: string; sizeBytes: number | string; sha256: string;
+      objectKey: string; contentType: string; sizeBytes: number | string; sha256: string;
     }>;
   const objectKeys: Record<string, string> = {};
   for (const asset of input.assets) {
+    // Matched on contents only. File names carry a frame's position on the page ("frame-003-…"), so
+    // adding or reordering frames renames every later one without changing a pixel of it.
     const stored = rows.find((row) => row.sha256 === asset.sha256 && Number(row.sizeBytes) === asset.sizeBytes &&
-      row.contentType === asset.contentType && row.fileName === asset.fileName);
+      row.contentType === asset.contentType);
     if (stored) objectKeys[asset.assetKey] = stored.objectKey;
   }
   return { versionId, objectKeys };
