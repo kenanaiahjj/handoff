@@ -604,16 +604,21 @@ export function HandoffSetupForm({ input, mode }: {
                 />
               </div>
             </div>
-            <div className="mt-2 flex min-w-0 items-center gap-3 text-[11px] text-foreground-subtle" id="setup-version-preview">
-              <span className="min-w-0 truncate">
-                Saved as <span className="font-medium text-foreground-muted">{versionLabel || "—"}</span>
-              </span>
-              {latestVersionLabel ? (
-                <span className="ml-auto min-w-0 shrink truncate text-right" title={latestVersionLabel}>
-                  Latest {latestVersionLabel}
-                </span>
-              ) : null}
-            </div>
+            {/* The version already in Handoff, above the one this upload saves. The Figma plugin shows the same. */}
+            <dl className="mt-2 grid min-w-0 gap-1 text-[12px]" id="setup-version-preview">
+              <div className="grid min-w-0 grid-cols-[96px_minmax(0,1fr)] items-baseline gap-2">
+                <dt className="text-foreground-subtle">Current version</dt>
+                <dd className="min-w-0 truncate tabular-nums text-foreground-muted" title={latestVersionLabel ?? undefined}>
+                  {latestVersionLabel || (handoffId ? "None yet" : "None yet · new handoff")}
+                </dd>
+              </div>
+              <div className="grid min-w-0 grid-cols-[96px_minmax(0,1fr)] items-baseline gap-2">
+                <dt className="text-foreground-subtle">This upload</dt>
+                <dd className="min-w-0 truncate font-medium tabular-nums text-foreground" title={versionLabel || undefined}>
+                  {versionLabel || "—"}
+                </dd>
+              </div>
+            </dl>
           </div>
 
           {releaseNote ? (

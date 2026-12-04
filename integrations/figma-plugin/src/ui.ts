@@ -1833,7 +1833,8 @@ function renderVersionSuggestion() {
   newHandoffField.hidden = !isNew;
   const suggestion = handoff?.suggestedVersion || "1.0";
   if (!versionEdited) versionInput.value = suggestion;
-  versionLatest.textContent = handoff?.latestVersionLabel ? `Latest ${handoff.latestVersionLabel}` : isNew ? "First version of a new handoff" : "";
+  // Same as the app: the version already in Handoff, above the one this upload saves.
+  versionLatest.textContent = handoff?.latestVersionLabel || (isNew ? "None yet · new handoff" : "None yet");
   versionLatest.title = handoff?.latestVersionLabel ?? "";
   renderVersionPreview();
   refreshPrimaryAction();

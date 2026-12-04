@@ -232,11 +232,11 @@
       .check-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 12px; cursor: pointer; }
       .version-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; align-items: start; }
       .tabular { font-variant-numeric: tabular-nums; }
-      .version-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; margin: 6px 0 0; font-size: 11px; color: var(--foreground-subtle); }
-      .version-saved { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .version-saved strong { font-weight: 500; color: var(--foreground-muted); }
-      .version-latest { margin-left: auto; max-width: 100%; min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
-      .version-latest:empty { display: none; }
+      .version-compare { display: grid; gap: 4px; min-width: 0; margin: 8px 0 0; font-size: 12px; }
+      .version-compare-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: baseline; gap: 8px; min-width: 0; }
+      .version-compare dt { color: var(--foreground-subtle); }
+      .version-compare dd { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--foreground-muted); font-variant-numeric: tabular-nums; }
+      .version-compare-row.is-upload dd { color: var(--foreground); font-weight: 500; }
       button.release-note-add { display: flex; align-items: center; justify-content: flex-start; font-weight: 400; gap: 8px; width: 100%; height: 40px; margin-top: 12px; padding: 0 12px; border: 1px dashed rgb(255 255 255 / 0.12); border-radius: 9px; background: transparent; color: var(--foreground-muted); font: inherit; font-size: 12.5px; font-weight: 400; text-align: left; cursor: pointer; transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out); }
       button.release-note-add:hover:not(:disabled) { border-color: rgb(255 255 255 / 0.2); background: rgb(255 255 255 / 0.025); color: var(--foreground); }
       .release-note-add svg { width: 14px; height: 14px; color: var(--foreground-subtle); flex: none; }
@@ -317,10 +317,10 @@
                 <input id="target-version-name" type="text" maxlength="77" autocomplete="off" placeholder="Added schedules" aria-describedby="target-version-help" />
               </div>
             </div>
-            <p id="target-version-help" class="version-preview">
-              <span class="version-saved">Saved as <strong id="version-saved-as">—</strong></span>
-              <span id="version-latest" class="version-latest"></span>
-            </p>
+            <dl id="target-version-help" class="version-compare">
+              <div class="version-compare-row"><dt>Current version</dt><dd id="version-latest">—</dd></div>
+              <div class="version-compare-row is-upload"><dt>This upload</dt><dd id="version-saved-as">—</dd></div>
+            </dl>
             <button id="add-release-note" class="release-note-add" type="button">
               <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
               Add a release note
