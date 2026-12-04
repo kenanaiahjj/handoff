@@ -13,7 +13,7 @@ await pool.query(`
   CREATE TABLE "user" (id TEXT PRIMARY KEY, name TEXT NOT NULL, image TEXT);
   CREATE TABLE IF NOT EXISTS user_presence (user_id TEXT PRIMARY KEY, last_seen_at TIMESTAMPTZ);
   CREATE TABLE handoff_view (user_id TEXT, workspace_id TEXT, handoff_id TEXT, last_seen_version_id TEXT, seen_at TEXT, PRIMARY KEY (user_id, handoff_id));
-  CREATE TABLE handoff_asset (handoff_version_id TEXT, asset_key TEXT, object_key TEXT, content_type TEXT, width INTEGER, height INTEGER);
+  CREATE TABLE handoff_asset (handoff_version_id TEXT, asset_key TEXT, object_key TEXT, content_type TEXT, width INTEGER, height INTEGER, sha256 TEXT);
   CREATE TABLE project_icon (project_id TEXT PRIMARY KEY, sha256 TEXT);
 `);
 
@@ -26,7 +26,7 @@ await database.prepare("INSERT INTO handoff_asset VALUES (?, ?, ?, 'image/png', 
 await database.prepare("INSERT INTO handoff_asset VALUES (?, ?, ?, 'image/png', 375, 812)").run("v", "screen-frame-10-render.png", "asset-frame-10");
 await database.prepare("INSERT INTO handoff_asset VALUES (?, ?, ?, 'image/png', 375, 812)").run("v", "screen-frame-2-render.png", "asset-frame-2");
 
-const { listViewerHome } = await import("./review-visibility.ts");
+const { listViewerHome, sameScreen } = await import("./review-visibility.ts");
 
 after(async () => fixture.close());
 
@@ -48,4 +48,24 @@ test("an asset key with a very long frame number does not break the reviewer hom
   } finally {
     await database.prepare("DELETE FROM handoff_asset WHERE object_key = 'asset-frame-huge'").run();
   }
+});
+
+test("a screen with a byte-identical render is the same screen even when its layer data drifted", () => {
+  assert.equal(sameScreen(
+    { design: "old", designVersion: "3", image: "sha-a" },
+    { design: "new", designVersion: "3", image: "sha-a" },
+  ), true);
+  assert.equal(sameScreen(
+    { design: "same", designVersion: "4", image: "sha-a" },
+    { design: "same", designVersion: "4", image: "sha-b" },
+  ), true);
+  assert.equal(sameScreen(
+    { design: "old", designVersion: "4", image: "sha-a" },
+    { design: "new", designVersion: "4", image: "sha-b" },
+  ), false);
+  // Fingerprints built by different formulas can't be compared, so the image decides.
+  assert.equal(sameScreen(
+    { design: "same", designVersion: "3", image: "sha-a" },
+    { design: "same", designVersion: "4", image: "sha-b" },
+  ), false);
 });

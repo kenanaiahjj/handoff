@@ -17,7 +17,7 @@ const maxNodes = 50_000;
 const maxStructuredPayloadBytes = MAX_SNAPSHOT_JSON_BYTES;
 const metadataLookupBatchSize = 50;
 /** Icons, images and vector art saved as their own files per capture; repeats of one icon are saved once. */
-export const maxLayerExportCount = 2000;
+export const maxLayerExportCount = 8000;
 const maxLayerExportBytes = 96 * 1024 * 1024;
 const maxSingleLayerExportBytes = 5 * 1024 * 1024;
 const layerExportBatchSize = 8;

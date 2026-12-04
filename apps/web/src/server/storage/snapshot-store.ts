@@ -8,7 +8,7 @@ import type { PostgresDatabase } from "../db";
 const brotliOptions = { params: { [constants.BROTLI_PARAM_QUALITY]: 6, [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT } };
 
 /** Bump when frameDesignHash changes so the explicit index-refresh task can rebuild stored indexes. */
-const designHashVersion = 3;
+const designHashVersion = 4;
 
 type IndexedFrame = { sourceFrameId?: string; name?: string; renderAssetKey?: string; bounds?: unknown; nodes?: Array<Record<string, unknown>> };
 
@@ -46,8 +46,19 @@ export function frameDesignHash(frame: IndexedFrame) {
     delete rest.name;
     if (rest.sourcePayload && typeof rest.sourcePayload === "object") {
       const payload = { ...(rest.sourcePayload as Record<string, unknown>) };
+      // Export pointers and font availability describe the capture, not the design (icons past the
+      // plugin's export limit, or a font missing on the capturing computer, change them alone).
       delete payload.layerExportAssetKey;
+      delete payload.layerExportContentType;
+      delete payload.exportScale;
+      delete payload.hasMissingFont;
       rest.sourcePayload = payload;
+    }
+    // The screen's own box holds its spot on the Figma canvas; moving screens around isn't a change.
+    if (frame.sourceFrameId && rest.sourceNodeId === frame.sourceFrameId) {
+      delete rest.bounds;
+      delete rest.layoutBounds;
+      delete rest.margins;
     }
     return rest;
   });

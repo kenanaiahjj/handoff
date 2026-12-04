@@ -1844,8 +1844,9 @@ export function HandoffCanvas({
   const changedScreenCount = Object.values(frameStatuses)
     .filter((status) => status === "changed" || status === "added" || status === "only-in-after-capture").length;
   const hasChangeHighlights = changedNodeIds.length > 0 || changedScreenCount > 0;
-  // Changed layers when there are any; otherwise the screens that are new or changed.
-  const changeCount = changedNodeIds.length || changedScreenCount;
+  // Screens that are new or changed. Layers still highlight on the canvas, but a layer count runs
+  // into the thousands on a big capture and says little about how much of the design moved.
+  const changeCount = changedScreenCount;
   const detailsPanelVisible = isMobile ? mobilePanelOpen : detailsOpen;
 
   const metaParts = [

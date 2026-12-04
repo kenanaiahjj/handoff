@@ -233,3 +233,23 @@ test("older screen indexes get design fingerprints added once", async () => {
     await fixture.close();
   }
 });
+
+test("the design fingerprint ignores font availability, export details and the screen's spot on the canvas", () => {
+  const frame = {
+    sourceFrameId: "1:1",
+    bounds: { width: 440, height: 956 },
+    nodes: [
+      { sourceNodeId: "1:1", type: "FRAME", bounds: { x: 1975, y: 0, width: 440, height: 956 }, layoutBounds: { x: { value: 1975, unit: "px" } } },
+      { sourceNodeId: "1:2", type: "TEXT", bounds: { x: 16, y: 40, width: 200, height: 20 }, sourcePayload: { hasMissingFont: true, layerExportContentType: "image/svg+xml", layerExportAssetKey: "layer-1" } },
+    ],
+  };
+  const recaptured = structuredClone(frame);
+  recaptured.nodes[0].bounds.x = 1494;
+  recaptured.nodes[0].layoutBounds.x.value = 1494;
+  recaptured.nodes[1].sourcePayload = { hasMissingFont: false };
+  const moved = structuredClone(frame);
+  moved.nodes[1].bounds.y = 60;
+
+  assert.equal(frameDesignHash(recaptured), frameDesignHash(frame));
+  assert.notEqual(frameDesignHash(moved), frameDesignHash(frame));
+});

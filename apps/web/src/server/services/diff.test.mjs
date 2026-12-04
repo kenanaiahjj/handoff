@@ -47,10 +47,19 @@ function snapshot(sourceFileId, frameId, { styleId, textStyleId, textFillStyleId
   };
 }
 
-function compare(before, after, frameMatches, nodeMatches) {
+/**
+ * Most fixtures reuse one placeholder render while changing layer data, which a real capture never
+ * does (it renders every screen fresh). Those tests exercise layer matching, so they compare layer data
+ * alone, without render checksums; tests about renders pass { keepRenderChecksums: true }.
+ */
+function withoutRenderChecksums(value) {
+  return { ...value, assets: value.assets.map((asset) => ({ ...asset, sha256: null })) };
+}
+
+function compare(before, after, frameMatches, nodeMatches, { keepRenderChecksums = false } = {}) {
   return diffSnapshots(
-    { versionId: "before", snapshot: before },
-    { versionId: "after", snapshot: after },
+    { versionId: "before", snapshot: keepRenderChecksums ? before : withoutRenderChecksums(before) },
+    { versionId: "after", snapshot: keepRenderChecksums ? after : withoutRenderChecksums(after) },
     { frameMatches, nodeMatches },
   );
 }
@@ -91,7 +100,7 @@ test("does not report a visual change when a render asset key changes but its by
   after.frames[0].renderAssetKey = "render-after";
   after.assets[0].key = "render-after";
 
-  const result = compare(before, after);
+  const result = compare(before, after, undefined, undefined, { keepRenderChecksums: true });
 
   assert.equal(result.changes.length, 0);
   assert.equal(result.frames[0].status, "unchanged");
@@ -1387,9 +1396,11 @@ test("matches 210 uniquely named Figma screens after frame and layer IDs regener
   after.frames[1].nodes[1].tokens[0].value = "#123456";
   after.frames[2].nodes[2].sourcePayload.textSegments[0].characters += " booking";
   after.frames[3].nodes[4].padding.left.value += 4.5;
+  // A real capture re-renders an edited screen, so its render bytes change along with its layers.
+  for (const index of [0, 1, 2, 3]) after.assets[index].sha256 = `updated-render-${index}`;
   after.assets[4].sha256 = "updated-render-4";
 
-  const result = compare(before, after);
+  const result = compare(before, after, undefined, undefined, { keepRenderChecksums: true });
   const changedFrameNames = result.frames.filter((frame) => frame.status === "changed").map((frame) => frame.name);
   const changesByCategory = result.changes.reduce((counts, change) => {
     counts[change.category] = (counts[change.category] ?? 0) + 1;
@@ -1405,14 +1416,15 @@ test("matches 210 uniquely named Figma screens after frame and layer IDs regener
   assert.ok(result.frames.every((frame) =>
     frame.afterFrameId === `revision-${frame.beforeFrameId}` &&
     frame.name === `Screen ${frame.beforeFrameId?.replace("full-page-frame-", "")}`));
-  assert.equal(result.changes.length, 6);
+  // Each of the five edited screens re-rendered, so each also reports a visual change.
+  assert.equal(result.changes.length, 10);
   assert.deepEqual(changesByCategory, {
     geometry: 1,
     style: 1,
     token: 1,
     text: 1,
     layout: 1,
-    visual: 1,
+    visual: 5,
   });
   assert.ok(result.changes.some((change) => change.path === "layoutBounds.x.value" && change.before === 2 && change.after === 5.25));
   assert.equal(result.unmatchedFrameCandidates.length, 0);
@@ -1420,7 +1432,7 @@ test("matches 210 uniquely named Figma screens after frame and layer IDs regener
 });
 
 test("preserves 50,000 structured changes across five screens when every layer ID regenerates", () => {
-  const result = compare(highVolumeSnapshot("before"), highVolumeSnapshot("after"));
+  const result = compare(highVolumeSnapshot("before"), highVolumeSnapshot("after"), undefined, undefined, { keepRenderChecksums: true });
   const categoryCounts = result.changes.reduce((counts, change) => {
     counts[change.category] = (counts[change.category] ?? 0) + 1;
     return counts;
@@ -1456,9 +1468,11 @@ test("detects precise edits across five of 210 screens in a 31,500-node canvas",
   });
   after.frames[3].nodes[4].padding.left.value += 4.5;
   after.frames[3].nodes.splice(5, 1);
+  // A real capture re-renders an edited screen, so its render bytes change along with its layers.
+  for (const index of [0, 1, 2, 3]) after.assets[index].sha256 = `updated-render-${index}`;
   after.assets[4].sha256 = "updated-render-4";
 
-  const result = compare(before, after);
+  const result = compare(before, after, undefined, undefined, { keepRenderChecksums: true });
   const categories = result.changes.reduce((counts, change) => {
     counts[change.category] = (counts[change.category] ?? 0) + 1;
     return counts;
@@ -1469,14 +1483,15 @@ test("detects precise edits across five of 210 screens in a 31,500-node canvas",
   assert.equal(result.frames.length, 210);
   assert.equal(result.frames.filter((frame) => frame.status === "changed").length, 5);
   assert.equal(result.frames.filter((frame) => frame.status === "unchanged").length, 205);
-  assert.equal(result.changes.length, 7);
+  // Each of the five edited screens re-rendered, so each also reports a visual change.
+  assert.equal(result.changes.length, 11);
   assert.deepEqual(categories, {
     geometry: 1,
     style: 1,
     text: 1,
     structure: 2,
     layout: 1,
-    visual: 1,
+    visual: 5,
   });
   assert.ok(result.changes.some((change) => change.path === "bounds.x.value" && change.before === 2 && change.after === 5.25));
   assert.ok(result.changes.some((change) => change.path === "padding.left.value" && change.before === 12 && change.after === 16.5));
@@ -1675,4 +1690,41 @@ test("float32 rounding in source values such as rotation is not a change", () =>
   };
   assert.deepEqual(compare(withRotation(-179.999997), withRotation(-179.9999971)).changes, []);
   assert.equal(compare(withRotation(0), withRotation(90)).changes.length, 1);
+});
+
+test("a byte-identical render reports no layer changes: font availability and export details drift between captures", () => {
+  const before = snapshot("same-file", "frame", styleIds("shared"));
+  const after = snapshot("same-file", "frame", styleIds("shared"));
+  before.frames[0].nodes[0].sourcePayload.hasMissingFont = true;
+  after.frames[0].nodes[0].sourcePayload.hasMissingFont = false;
+  before.frames[0].nodes[0].sourcePayload.layerExportContentType = "image/svg+xml";
+  after.frames[0].nodes[0].bounds = { x: 0, y: 2, width: 100, height: 20 };
+
+  const result = compare(before, after, undefined, undefined, { keepRenderChecksums: true });
+
+  assert.deepEqual(result.changes, []);
+  assert.equal(result.frames[0].status, "unchanged");
+});
+
+test("a different render still reports the layer changes behind it", () => {
+  const before = snapshot("same-file", "frame", styleIds("shared"));
+  const after = snapshot("same-file", "frame", { ...styleIds("shared"), text: "Review the trip" });
+  after.assets[0].sha256 = "new-render";
+
+  const result = compare(before, after, undefined, undefined, { keepRenderChecksums: true });
+
+  assert.equal(result.frames[0].status, "changed");
+  assert.ok(result.changes.some((change) => change.category === "text"));
+});
+
+test("whether the capturing computer had a font installed is not a change", () => {
+  const before = snapshot("same-file", "frame", styleIds("shared"));
+  const after = snapshot("same-file", "frame", styleIds("shared"));
+  before.frames[0].nodes[0].sourcePayload.hasMissingFont = true;
+  after.frames[0].nodes[0].sourcePayload.hasMissingFont = false;
+
+  const result = compare(before, after);
+
+  assert.deepEqual(result.changes, []);
+  assert.equal(result.frames[0].status, "unchanged");
 });

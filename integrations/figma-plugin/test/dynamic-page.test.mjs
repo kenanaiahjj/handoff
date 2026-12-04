@@ -842,7 +842,7 @@ test("reports the per-capture layer asset cap while retaining every structured l
   const capturedNodes = result.payload.frames[0].nodes;
   const capWarning = result.warnings.find((warning) => warning.includes("eligible layer assets"));
 
-  assert.equal(maxLayerExportCount, 2000);
+  assert.equal(maxLayerExportCount, 8000);
   assert.equal(capturedNodes.filter((node) => node.sourceNodeId.startsWith("vector-")).length, total);
   assert.equal(result.layerRenders.length, maxLayerExportCount);
   assert.equal(result.payload.sourceMetadata.layerExportAssetCount, maxLayerExportCount);

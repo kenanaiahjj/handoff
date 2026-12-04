@@ -200,16 +200,21 @@ export type ViewerHandoff = {
 // Versions never change, so a comparison between two of them can be kept for the server's lifetime.
 const screenChangesCache = new Map<string, ScreenChanges>();
 
+type ScreenFingerprint = { design: string | null; designVersion: string | null; image: string | null };
+
 /**
- * Each screen's Figma frame id (stable across renames) and its fingerprint: the design hash (layer
- * data without names) when the capture has design data, otherwise the render image's stored key.
- * Read from PostgreSQL's JSON operators so the large snapshot never has to be parsed in JavaScript.
+ * Each screen's Figma frame id (stable across renames) and two fingerprints: the design hash (layer
+ * data without names) when the capture has design data, and the render image's checksum (or stored
+ * key when no checksum was recorded). Read from PostgreSQL's JSON operators so the large snapshot
+ * never has to be parsed in JavaScript.
  */
 async function screenFingerprints(versionId: string) {
   const rows = (await getDatabase()
     .prepare(
       `SELECT COALESCE(frame.value ->> 'sourceFrameId', frame.value ->> 'name') AS name,
-              COALESCE(frame.value ->> 'designHash', handoff_asset.object_key) AS objectKey
+              frame.value ->> 'designHash' AS design,
+              frame.value ->> 'designHashVersion' AS designVersion,
+              COALESCE(handoff_asset.sha256, handoff_asset.object_key) AS image
        FROM handoff_version
        LEFT JOIN handoff_version_snapshot ON handoff_version_snapshot.version_id = handoff_version.id
        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(NULLIF(handoff_version_snapshot.frame_index, '[]')::jsonb, handoff_version.snapshot_json::jsonb -> 'frames')) AS frame(value)
@@ -217,15 +222,29 @@ async function screenFingerprints(versionId: string) {
          AND handoff_asset.asset_key = frame.value ->> 'renderAssetKey'
        WHERE handoff_version.id = ?`,
     )
-    .all(versionId)) as Array<{ name: string; objectKey: string | null }>;
-  return new Map(rows.map((row) => [row.name, row.objectKey ?? ""] as const));
+    .all(versionId)) as Array<{ name: string; design: string | null; designVersion: string | null; image: string | null }>;
+  return new Map(rows.map((row) => [row.name, { design: row.design, designVersion: row.designVersion, image: row.image }] as const));
+}
+
+/**
+ * The plugin renders every screen fresh, so a byte-identical render means the screen looks the same
+ * even when its layer data drifted (font availability, export details, float noise). Otherwise the
+ * design hash decides when both were built the same way; otherwise the screens compare by image.
+ */
+export function sameScreen(before: ScreenFingerprint, after: ScreenFingerprint) {
+  if (before.image && before.image === after.image) return true;
+  if (before.design && after.design && before.designVersion === after.designVersion) return before.design === after.design;
+  return (before.image ?? "") === (after.image ?? "");
 }
 
 /** Frame ids that are new or look different in the later version. */
 export async function changedFrameIdsBetween(fromVersionId: string, toVersionId: string) {
   const before = (await screenFingerprints(fromVersionId));
   const after = (await screenFingerprints(toVersionId));
-  return [...after].filter(([id, fingerprint]) => before.get(id) !== fingerprint).map(([id]) => id);
+  return [...after].filter(([id, fingerprint]) => {
+    const previous = before.get(id);
+    return !previous || !sameScreen(previous, fingerprint);
+  }).map(([id]) => id);
 }
 
 /** How many screens changed, were added, or were removed between two versions of a handoff. */
@@ -237,8 +256,9 @@ export async function screenChangesBetween(fromVersionId: string, toVersionId: s
   const after = (await screenFingerprints(toVersionId));
   const result: ScreenChanges = { changed: 0, added: 0, removed: 0 };
   for (const [name, fingerprint] of after) {
-    if (!before.has(name)) result.added += 1;
-    else if (before.get(name) !== fingerprint) result.changed += 1;
+    const previous = before.get(name);
+    if (!previous) result.added += 1;
+    else if (!sameScreen(previous, fingerprint)) result.changed += 1;
   }
   for (const name of before.keys()) if (!after.has(name)) result.removed += 1;
   screenChangesCache.set(key, result);
