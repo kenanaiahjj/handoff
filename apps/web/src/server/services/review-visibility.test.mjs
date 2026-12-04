@@ -26,7 +26,7 @@ await database.prepare("INSERT INTO handoff_asset VALUES (?, ?, ?, 'image/png', 
 await database.prepare("INSERT INTO handoff_asset VALUES (?, ?, ?, 'image/png', 375, 812)").run("v", "screen-frame-10-render.png", "asset-frame-10");
 await database.prepare("INSERT INTO handoff_asset VALUES (?, ?, ?, 'image/png', 375, 812)").run("v", "screen-frame-2-render.png", "asset-frame-2");
 
-const { listViewerHome, sameScreen } = await import("./review-visibility.ts");
+const { listViewerHome, pairScreens, sameScreen } = await import("./review-visibility.ts");
 
 after(async () => fixture.close());
 
@@ -78,4 +78,43 @@ test("a screen counts as changed only when its render and its design both change
   ), true);
   // Visual-only captures have no design data.
   assert.equal(sameScreen({ design: null, designVersion: null, image: "sha-a" }, { design: null, designVersion: null, image: "sha-a" }), true);
+});
+
+test("a screen deleted and replaced under the same name is the same screen, not a new one", () => {
+  const screen = (name, image) => ({ name, design: null, designVersion: null, image });
+  const before = new Map([
+    ["1:1", screen("Home", "a")],
+    ["1:2", screen("Checkout", "b")],
+    ["1:3", screen("Card", "c")], ["1:4", screen("Card", "d")],
+    ["1:5", screen("Old screen", "e")],
+  ]);
+  const after = new Map([
+    ["1:1", screen("Home", "a")],
+    // Deleted and replaced with a new frame under the same name.
+    ["2:2", screen("Checkout", "b2")],
+    // Two screens share this name, so which is which is unclear: not paired by name.
+    ["2:3", screen("Card", "c")], ["2:4", screen("Card", "d")],
+    ["2:9", screen("Brand new", "f")],
+  ]);
+  const { pairs, removed } = pairScreens(before, after);
+  const pairOf = (id) => pairs.find((pair) => pair.id === id);
+
+  assert.equal(pairOf("1:1").before.image, "a");
+  assert.equal(pairOf("2:2").before.image, "b");
+  assert.equal(pairOf("2:3").before, undefined);
+  assert.equal(pairOf("2:4").before, undefined);
+  assert.equal(pairOf("2:9").before, undefined);
+  // Card x2 and "Old screen" are gone; Checkout was paired by name.
+  assert.equal(removed, 3);
+});
+
+test("a frame id still in the later version is never re-paired by name", () => {
+  const screen = (name) => ({ name, design: null, designVersion: null, image: name });
+  // "Login" kept its id but was renamed; a new screen took the old name.
+  const before = new Map([["1:1", screen("Login")]]);
+  const after = new Map([["1:1", screen("Login (old)")], ["2:1", screen("Login")]]);
+  const { pairs, removed } = pairScreens(before, after);
+  assert.equal(pairs.find((pair) => pair.id === "1:1").before.name, "Login");
+  assert.equal(pairs.find((pair) => pair.id === "2:1").before, undefined);
+  assert.equal(removed, 0);
 });

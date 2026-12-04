@@ -201,6 +201,7 @@ export type ViewerHandoff = {
 const screenChangesCache = new Map<string, ScreenChanges>();
 
 type ScreenFingerprint = { design: string | null; designVersion: string | null; image: string | null };
+type Screen = ScreenFingerprint & { name: string };
 
 /**
  * Each screen's Figma frame id (stable across renames) and two fingerprints: the design hash (layer
@@ -211,7 +212,8 @@ type ScreenFingerprint = { design: string | null; designVersion: string | null; 
 async function screenFingerprints(versionId: string) {
   const rows = (await getDatabase()
     .prepare(
-      `SELECT COALESCE(frame.value ->> 'sourceFrameId', frame.value ->> 'name') AS name,
+      `SELECT COALESCE(frame.value ->> 'sourceFrameId', frame.value ->> 'name') AS id,
+              COALESCE(frame.value ->> 'name', '') AS name,
               frame.value ->> 'designHash' AS design,
               frame.value ->> 'designHashVersion' AS designVersion,
               COALESCE(handoff_asset.sha256, handoff_asset.object_key) AS image
@@ -222,8 +224,43 @@ async function screenFingerprints(versionId: string) {
          AND handoff_asset.asset_key = frame.value ->> 'renderAssetKey'
        WHERE handoff_version.id = ?`,
     )
-    .all(versionId)) as Array<{ name: string; design: string | null; designVersion: string | null; image: string | null }>;
-  return new Map(rows.map((row) => [row.name, { design: row.design, designVersion: row.designVersion, image: row.image }] as const));
+    .all(versionId)) as Array<{ id: string; name: string; design: string | null; designVersion: string | null; image: string | null }>;
+  return new Map<string, Screen>(rows.map((row) => [row.id, { name: row.name, design: row.design, designVersion: row.designVersion, image: row.image }] as const));
+}
+
+/**
+ * Pairs each later screen with its earlier self, the way the Changes view does: by Figma frame id,
+ * then by name for screens whose id is new. A designer may delete a screen and put a new one (a
+ * copy, or one they made) in its place under the same name; that is the same screen, not a new one.
+ * Names that appear more than once in either version are not paired, since which is which is unclear.
+ */
+export function pairScreens<T extends { name: string }>(before: Map<string, T>, after: Map<string, T>) {
+  const uniqueByName = (screens: Map<string, T>) => {
+    const byName = new Map<string, string>();
+    const duplicates = new Set<string>();
+    for (const [id, screen] of screens) {
+      const name = screen.name.trim();
+      if (!name || duplicates.has(name)) continue;
+      if (byName.has(name)) { byName.delete(name); duplicates.add(name); } else byName.set(name, id);
+    }
+    return byName;
+  };
+  const beforeByName = uniqueByName(before);
+  const afterByName = uniqueByName(after);
+  const pairedBefore = new Set<string>();
+  const pairs: Array<{ id: string; after: T; before: T | undefined }> = [];
+  for (const [id, screen] of after) {
+    let previousId: string | undefined = before.has(id) ? id : undefined;
+    if (!previousId) {
+      const name = screen.name.trim();
+      const candidate = afterByName.get(name) === id ? beforeByName.get(name) : undefined;
+      if (candidate && !after.has(candidate)) previousId = candidate;
+    }
+    if (previousId) pairedBefore.add(previousId);
+    pairs.push({ id, after: screen, before: previousId ? before.get(previousId) : undefined });
+  }
+  const removed = [...before.keys()].filter((id) => !pairedBefore.has(id)).length;
+  return { pairs, removed };
 }
 
 /**
@@ -246,10 +283,9 @@ export function sameScreen(before: ScreenFingerprint, after: ScreenFingerprint) 
 export async function changedFrameIdsBetween(fromVersionId: string, toVersionId: string) {
   const before = (await screenFingerprints(fromVersionId));
   const after = (await screenFingerprints(toVersionId));
-  return [...after].filter(([id, fingerprint]) => {
-    const previous = before.get(id);
-    return !previous || !sameScreen(previous, fingerprint);
-  }).map(([id]) => id);
+  return pairScreens(before, after).pairs
+    .filter((pair) => !pair.before || !sameScreen(pair.before, pair.after))
+    .map((pair) => pair.id);
 }
 
 /** How many screens changed, were added, or were removed between two versions of a handoff. */
@@ -259,13 +295,12 @@ export async function screenChangesBetween(fromVersionId: string, toVersionId: s
   if (cached) return cached;
   const before = (await screenFingerprints(fromVersionId));
   const after = (await screenFingerprints(toVersionId));
-  const result: ScreenChanges = { changed: 0, added: 0, removed: 0 };
-  for (const [name, fingerprint] of after) {
-    const previous = before.get(name);
-    if (!previous) result.added += 1;
-    else if (!sameScreen(previous, fingerprint)) result.changed += 1;
+  const { pairs, removed } = pairScreens(before, after);
+  const result: ScreenChanges = { changed: 0, added: 0, removed };
+  for (const pair of pairs) {
+    if (!pair.before) result.added += 1;
+    else if (!sameScreen(pair.before, pair.after)) result.changed += 1;
   }
-  for (const name of before.keys()) if (!after.has(name)) result.removed += 1;
   screenChangesCache.set(key, result);
   return result;
 }
