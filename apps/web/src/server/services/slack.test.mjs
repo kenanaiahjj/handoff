@@ -17,7 +17,7 @@ await pool.query(`
   CREATE TABLE viewer_pin (user_id TEXT, kind TEXT, target_id TEXT, created_at TEXT);
   CREATE TABLE handoff_version (id TEXT PRIMARY KEY, handoff_id TEXT, version_label TEXT, created_by_user_id TEXT, created_at TEXT, snapshot_json TEXT);
   CREATE TABLE IF NOT EXISTS handoff_version_snapshot (version_id TEXT PRIMARY KEY, encoding TEXT NOT NULL, compressed BYTEA NOT NULL, raw_bytes INTEGER NOT NULL, frame_index TEXT NOT NULL);
-  CREATE TABLE handoff_asset (handoff_version_id TEXT, asset_key TEXT, object_key TEXT);
+  CREATE TABLE handoff_asset (handoff_version_id TEXT, asset_key TEXT, object_key TEXT, sha256 TEXT);
   CREATE TABLE notification_preference (user_id TEXT PRIMARY KEY, slack TEXT NOT NULL DEFAULT 'all' CHECK (slack IN ('all', 'mentions', 'off')), updated_at TEXT NOT NULL);
 `);
 await database.prepare(`INSERT INTO "user" VALUES ('designer', 'Dee Designer', 'dee@lmf.ventures'), ('pd', 'Pat Lead', 'pat@lmf.ventures'), ('fan', 'Fay Follower', 'fay@lmf.ventures')`).run();

@@ -1692,20 +1692,6 @@ test("float32 rounding in source values such as rotation is not a change", () =>
   assert.equal(compare(withRotation(0), withRotation(90)).changes.length, 1);
 });
 
-test("a byte-identical render reports no layer changes: font availability and export details drift between captures", () => {
-  const before = snapshot("same-file", "frame", styleIds("shared"));
-  const after = snapshot("same-file", "frame", styleIds("shared"));
-  before.frames[0].nodes[0].sourcePayload.hasMissingFont = true;
-  after.frames[0].nodes[0].sourcePayload.hasMissingFont = false;
-  before.frames[0].nodes[0].sourcePayload.layerExportContentType = "image/svg+xml";
-  after.frames[0].nodes[0].bounds = { x: 0, y: 2, width: 100, height: 20 };
-
-  const result = compare(before, after, undefined, undefined, { keepRenderChecksums: true });
-
-  assert.deepEqual(result.changes, []);
-  assert.equal(result.frames[0].status, "unchanged");
-});
-
 test("a different render still reports the layer changes behind it", () => {
   const before = snapshot("same-file", "frame", styleIds("shared"));
   const after = snapshot("same-file", "frame", { ...styleIds("shared"), text: "Review the trip" });
@@ -1727,4 +1713,27 @@ test("whether the capturing computer had a font installed is not a change", () =
 
   assert.deepEqual(result.changes, []);
   assert.equal(result.frames[0].status, "unchanged");
+});
+
+test("re-capturing an untouched screen on another computer reports no layer changes (3.0.2 AI Tags regression)", () => {
+  // Everything that drifted between E-wallet features and AI Tags on screens nobody edited.
+  const before = snapshot("same-file", "frame", styleIds("shared"));
+  const after = snapshot("same-file", "frame", styleIds("shared"));
+  const beforePayload = before.frames[0].nodes[0].sourcePayload;
+  const afterPayload = after.frames[0].nodes[0].sourcePayload;
+  beforePayload.hasMissingFont = true;
+  afterPayload.hasMissingFont = false;
+  beforePayload.layerExportAssetKey = "layer-0100-video-1";
+  afterPayload.layerExportAssetKey = "merge-feb7d4ca-layer-0117-video-1";
+  beforePayload.layerExportContentType = "image/svg+xml";
+  beforePayload.exportScale = 2;
+  afterPayload.exportScale = 1;
+  beforePayload.rotation = -179.999997;
+  afterPayload.rotation = -179.9999971;
+  // The font substitution re-rendered the screen, so its image bytes differ too.
+  after.assets[0].sha256 = "rerendered";
+
+  const result = compare(before, after, undefined, undefined, { keepRenderChecksums: true });
+
+  assert.deepEqual(result.changes.filter((change) => change.path !== "renderAsset"), []);
 });

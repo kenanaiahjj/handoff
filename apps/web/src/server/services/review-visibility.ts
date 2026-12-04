@@ -227,12 +227,11 @@ async function screenFingerprints(versionId: string) {
 }
 
 /**
- * The plugin renders every screen fresh, so a byte-identical render means the screen looks the same
- * even when its layer data drifted (font availability, export details, float noise). Otherwise the
- * design hash decides when both were built the same way; otherwise the screens compare by image.
+ * Screens compare by their design fingerprint when both were built by the same formula: it covers
+ * changes that don't show in pixels (a token swap of the same color) and ignores capture drift (font
+ * availability, export details). Otherwise, or without design data, they compare by their image.
  */
 export function sameScreen(before: ScreenFingerprint, after: ScreenFingerprint) {
-  if (before.image && before.image === after.image) return true;
   if (before.design && after.design && before.designVersion === after.designVersion) return before.design === after.design;
   return (before.image ?? "") === (after.image ?? "");
 }

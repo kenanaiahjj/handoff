@@ -1102,13 +1102,6 @@ function compareFrame(
     });
   }
 
-  // The plugin renders every screen fresh on each capture. Byte-identical renders mean nothing on the
-  // screen looks different, so layer data that drifted between captures (font availability, export
-  // details, float noise) is not reported as a change.
-  const renderIdentical = beforeRender.sha256 !== null && afterRender.sha256 !== null &&
-    beforeRender.sha256 === afterRender.sha256;
-  if (renderIdentical) return;
-
   const afterIdForBeforeId = new Map(
     frameNodeMatches.pairs.map(({ before: oldNode, after: newNode }) => [oldNode.sourceNodeId, newNode.sourceNodeId]),
   );
