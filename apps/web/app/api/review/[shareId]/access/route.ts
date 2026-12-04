@@ -1,4 +1,5 @@
 import { getHandoffInviteByToken } from "@/src/server/repositories/handoffs";
+import { reviewPath as reviewLinkPath } from "@/src/lib/review-links";
 import {
   getHandoffReviewInviteToken,
   handoffReviewAccessCookieName,
@@ -33,14 +34,13 @@ export async function GET(request: Request, context: ReviewAccessRoute) {
   const { shareId } = await context.params;
   const url = new URL(request.url);
   const token = url.searchParams.get("invite") || getHandoffReviewInviteToken(request.headers, shareId);
-  const returnTo = url.searchParams.get("returnTo") ?? reviewPath(shareId);
-  const safeReviewPath = reviewPath(shareId);
-  if (returnTo !== safeReviewPath && !returnTo.startsWith(`${safeReviewPath}?`)) {
-    return Response.json({ error: "The return path is invalid." }, { status: 400 });
-  }
-
   const access = await resolvePublishedReviewAccess(shareId, request.headers, token);
   if (!access) return Response.json({ error: "Published handoff not found." }, { status: 404 });
+  // Back to this handoff's review page only: its readable address, or the older share-id one.
+  const readablePath = reviewLinkPath(access.handoff);
+  const returnTo = url.searchParams.get("returnTo") ?? readablePath;
+  const safe = [readablePath, reviewPath(shareId)].some((path) => returnTo === path || returnTo.startsWith(`${path}?`));
+  if (!safe) return Response.json({ error: "The return path is invalid." }, { status: 400 });
   const pendingCookie = handoffReviewPendingCookieName(shareId);
   const accessCookie = handoffReviewAccessCookieName(shareId);
   const clearPendingCookie = makeCookie(pendingCookie, "", 0);

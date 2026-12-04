@@ -59,7 +59,7 @@ export async function POST(request: Request, context: InvitesRoute) {
     }
 
     const origin = process.env.BETTER_AUTH_URL || new URL(request.url).origin;
-    const inviteUrl = new URL(`/review/${encodeURIComponent(invite.reviewShareId)}?invite=${encodeURIComponent(token)}`, origin).toString();
+    const inviteUrl = new URL(`${invite.reviewPath}?invite=${encodeURIComponent(token)}`, origin).toString();
     return Response.json({ invite: { ...invite, inviteUrl } }, { status: 201 });
   } catch (error) {
     if (error instanceof WorkspaceAccessError) {

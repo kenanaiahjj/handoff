@@ -33,6 +33,7 @@ await pool.query(`
     name TEXT NOT NULL,
     created_at TEXT NOT NULL,
     review_share_id TEXT UNIQUE,
+    review_link_code TEXT,
     published_version_id TEXT,
     published_at TEXT,
     published_by_user_id TEXT,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { reviewPath } from "@/src/lib/review-links";
 import { getHandoff, listHandoffInvites, setHandoffSharingMode } from "@/src/server/repositories/handoffs";
 import { listWorkspaceMembers } from "@/src/server/repositories/projects";
 import { requireWorkspaceRoleStrict, WorkspaceAccessError } from "@/src/server/workspace-access";
@@ -17,7 +18,7 @@ export async function GET(request: Request, context: SharingRoute) {
     if (!handoff) return Response.json({ error: "Handoff not found." }, { status: 404 });
     const origin = process.env.BETTER_AUTH_URL || new URL(request.url).origin;
     const reviewUrl = handoff.reviewShareId && handoff.publishedVersionId
-      ? new URL(`/review/${encodeURIComponent(handoff.reviewShareId)}`, origin).toString()
+      ? new URL(reviewPath({ ...handoff, reviewShareId: handoff.reviewShareId }), origin).toString()
       : null;
     return Response.json({
       mode: handoff.sharingMode,
@@ -60,7 +61,7 @@ export async function PATCH(request: Request, context: SharingRoute) {
       const handoff = (await getHandoff({ workspaceId, projectId, handoffId }));
       if (!handoff?.reviewShareId) return Response.json({ error: "Handoff not found." }, { status: 404 });
       const origin = process.env.BETTER_AUTH_URL || new URL(request.url).origin;
-      const reviewUrl = new URL(`/review/${encodeURIComponent(handoff.reviewShareId)}`, origin).toString();
+      const reviewUrl = new URL(reviewPath({ ...handoff, reviewShareId: handoff.reviewShareId }), origin).toString();
       return Response.json({
         mode: "workspace",
         reviewUrl,

@@ -23,6 +23,7 @@ import {
 import { linkExternalTaskToHandoff } from "@/src/server/services/link-external-task";
 import { toMcpApprovedChangelog } from "@/src/server/services/mcp-changelog";
 import { scopedLoaders, scopesForRole } from "@/src/server/services/mcp-access";
+import { reviewPath } from "@/src/lib/review-links";
 import { additiveWriteTool, jsonResult, mcpServerVersion, pagedOutput, readOnlyTool, replacingWriteTool } from "@/src/server/mcp/tool-meta";
 import { registerResourcesAndPrompts } from "@/src/server/mcp/resources";
 import { componentIdentity, elementFields, filterElements, focusedElement, pickElementFields, screenWarnings, summarizeScreenChanges } from "@/src/server/services/mcp-dev";
@@ -989,7 +990,7 @@ function registerWriteTools(server: McpServer, input: { workspaceId: string; cre
         const parsedTask = taskLinkSchema.safeParse({ sourceSystem, externalTaskId, externalUrl, title, description, frameId, sourceNodeId });
         if (!parsedTask.success) throw new Error(`Invalid task reference: ${parsedTask.error.issues[0]?.message ?? "check the task fields."}`);
         const canvasPath = handoff.reviewShareId
-          ? `/review/${encodeURIComponent(handoff.reviewShareId)}`
+          ? reviewPath({ ...handoff, reviewShareId: handoff.reviewShareId })
           : `/projects/${encodeURIComponent(projectId)}/handoffs/${encodeURIComponent(handoffId)}`;
         const handoffUrl = new URL(`${canvasPath}?versionId=${encodeURIComponent(versionId)}`, baseUrl).toString();
         const task = (await linkExternalTaskToHandoff({

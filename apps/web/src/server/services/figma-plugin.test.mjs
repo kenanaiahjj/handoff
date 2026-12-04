@@ -27,7 +27,7 @@ await pool.query(`
   CREATE TABLE workspace (id TEXT PRIMARY KEY, name TEXT NOT NULL);
   CREATE TABLE workspace_membership (workspace_id TEXT, user_id TEXT, role TEXT, created_at TEXT DEFAULT '');
   CREATE TABLE project (id TEXT PRIMARY KEY, workspace_id TEXT, name TEXT);
-  CREATE TABLE handoff (id TEXT PRIMARY KEY, workspace_id TEXT, project_id TEXT, name TEXT, created_at TEXT, archived_at TEXT, review_share_id TEXT, published_version_id TEXT, published_at TEXT, published_by_user_id TEXT, sharing_mode TEXT);
+  CREATE TABLE handoff (id TEXT PRIMARY KEY, workspace_id TEXT, project_id TEXT, name TEXT, created_at TEXT, archived_at TEXT, review_share_id TEXT, review_link_code TEXT, published_version_id TEXT, published_at TEXT, published_by_user_id TEXT, sharing_mode TEXT);
   CREATE TABLE handoff_version (id TEXT PRIMARY KEY, workspace_id TEXT, handoff_id TEXT, version_label TEXT, created_at TEXT);
   CREATE TABLE capture_session (id TEXT PRIMARY KEY, workspace_id TEXT, project_id TEXT, handoff_id TEXT, handoff_name TEXT,
     version_label TEXT, release_note TEXT, created_by_user_id TEXT, token_hash TEXT, expires_at TEXT, used_at TEXT, created_at TEXT);

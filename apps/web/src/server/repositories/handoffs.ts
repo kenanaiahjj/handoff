@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { newReviewLinkCode, reviewPath } from "@/src/lib/review-links";
 import { getDatabase } from "../db";
 import { deleteHandoffInDatabase } from "../services/handoff-lifecycle";
 import type { HandoffInviteRole } from "../services/handoff-sharing";
@@ -61,7 +62,7 @@ export async function getHandoff(input: {
   return (await getDatabase()
     .prepare(
       `SELECT id, workspace_id AS workspaceId, project_id AS projectId, name,
-              created_at AS createdAt, review_share_id AS reviewShareId,
+              created_at AS createdAt, review_share_id AS reviewShareId, review_link_code AS reviewLinkCode,
               published_version_id AS publishedVersionId, published_at AS publishedAt,
               published_by_user_id AS publishedByUserId,
               sharing_mode AS sharingMode, archived_at AS archivedAt
@@ -76,6 +77,7 @@ export async function getHandoff(input: {
         name: string;
         createdAt: string;
         reviewShareId: string | null;
+        reviewLinkCode: string | null;
         publishedVersionId: string | null;
         publishedAt: string | null;
         publishedByUserId: string | null;
@@ -134,7 +136,8 @@ export async function getPublishedHandoffByShareId(shareId: string) {
   return (await getDatabase()
     .prepare(
       `SELECT id, workspace_id AS workspaceId, project_id AS projectId, name,
-              review_share_id AS reviewShareId, published_version_id AS publishedVersionId,
+              review_share_id AS reviewShareId, review_link_code AS reviewLinkCode,
+              published_version_id AS publishedVersionId,
               published_at AS publishedAt, sharing_mode AS sharingMode
        FROM handoff
        WHERE review_share_id = ? AND published_version_id IS NOT NULL`,
@@ -145,10 +148,19 @@ export async function getPublishedHandoffByShareId(shareId: string) {
       projectId: string;
       name: string;
       reviewShareId: string;
+      reviewLinkCode: string | null;
       publishedVersionId: string;
       publishedAt: string;
       sharingMode: "workspace" | "invited" | "anyone";
     } | undefined;
+}
+
+/** The share id behind a readable review link's code (`/review/passenger-details-<code>`). */
+export async function getReviewShareIdByLinkCode(code: string) {
+  const row = (await getDatabase()
+    .prepare("SELECT review_share_id AS shareId FROM handoff WHERE review_link_code = ? AND review_share_id IS NOT NULL")
+    .get(code)) as { shareId: string } | undefined;
+  return row?.shareId ?? null;
 }
 
 export async function setHandoffSharingMode(input: {
@@ -231,21 +243,22 @@ export function publishHandoffVersion(input: {
     }
 
     const existing = (await database
-      .prepare("SELECT review_share_id AS reviewShareId FROM handoff WHERE id = ? AND workspace_id = ? AND project_id = ?")
-      .get(input.handoffId, input.workspaceId, input.projectId)) as { reviewShareId: string | null } | undefined;
+      .prepare("SELECT name, review_share_id AS reviewShareId, review_link_code AS reviewLinkCode FROM handoff WHERE id = ? AND workspace_id = ? AND project_id = ?")
+      .get(input.handoffId, input.workspaceId, input.projectId)) as { name: string; reviewShareId: string | null; reviewLinkCode: string | null } | undefined;
     if (!existing) return null;
 
     const reviewShareId = existing.reviewShareId ?? randomUUID();
+    const reviewLinkCode = existing.reviewLinkCode ?? newReviewLinkCode();
     const publishedAt = new Date().toISOString();
     (await database
       .prepare(
         `UPDATE handoff
-         SET review_share_id = ?, published_version_id = ?, published_at = ?, published_by_user_id = ?
+         SET review_share_id = ?, review_link_code = ?, published_version_id = ?, published_at = ?, published_by_user_id = ?
          WHERE id = ? AND workspace_id = ? AND project_id = ?`,
       )
-      .run(reviewShareId, version.id, publishedAt, input.publishedByUserId, input.handoffId, input.workspaceId, input.projectId));
+      .run(reviewShareId, reviewLinkCode, version.id, publishedAt, input.publishedByUserId, input.handoffId, input.workspaceId, input.projectId));
 
-    return { reviewShareId, versionId: version.id, publishedAt };
+    return { reviewShareId, reviewLinkCode, reviewPath: reviewPath({ name: existing.name, reviewLinkCode, reviewShareId }), versionId: version.id, publishedAt };
   });
 
   return publish();

@@ -20,7 +20,9 @@ async function createDatabase() {
       id TEXT PRIMARY KEY,
       workspace_id TEXT NOT NULL,
       project_id TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT 'Handoff',
       review_share_id TEXT,
+      review_link_code TEXT,
       published_version_id TEXT,
       sharing_mode TEXT NOT NULL DEFAULT 'workspace',
       UNIQUE (id, workspace_id),
@@ -94,6 +96,7 @@ test("external invite links are stored by token hash and require no workspace me
     email: "qa.person@example.com",
     role: "qa",
     reviewShareId: "share-1",
+    reviewPath: "/review/share-1",
     expiresAt: "2099-11-16T12:00:00.000Z",
     createdAt: "2026-11-09T12:00:00.000Z",
   });

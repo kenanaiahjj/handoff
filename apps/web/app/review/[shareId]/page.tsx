@@ -9,6 +9,8 @@ import { getCanvasVersion } from "@/src/server/services/version-canvas";
 import { HandoffReviewSurface, type ReviewVersionSummary } from "@/src/components/canvas/HandoffReviewSurface";
 import { parseCompareRouteState, type CompareRouteState } from "@/src/components/canvas/compare-state";
 import { findVersionBySlug } from "@/src/lib/route-slugs";
+import { parseReviewSegment, reviewPath as reviewLinkPath } from "@/src/lib/review-links";
+import { getPublishedHandoffByShareId, getReviewShareIdByLinkCode } from "@/src/server/repositories/handoffs";
 import { ReviewWelcome } from "@/src/components/canvas/ReviewWelcome";
 import { reviewWelcomeCookie } from "@/src/components/canvas/review-welcome-state";
 
@@ -39,12 +41,25 @@ function firstQueryValue(value: string | string[] | undefined) {
 }
 
 export default async function PublishedReviewPage({ params, searchParams }: PublishedReviewPageProps) {
-  const { shareId } = await params;
+  const { shareId: segment } = await params;
   const query = await searchParams;
+  // `/review/<handoff-name>-<code>`; older links name the share id itself.
+  const parsedSegment = parseReviewSegment(segment);
+  const shareId = (parsedSegment.code ? await getReviewShareIdByLinkCode(parsedSegment.code) : null) ?? parsedSegment.shareId;
+  const published = await getPublishedHandoffByShareId(shareId);
+  const canonicalPath = published ? reviewLinkPath(published) : null;
+  if (canonicalPath && `/review/${segment}` !== canonicalPath) {
+    // Old share-id links and renamed handoffs go to the current readable address, keeping the query.
+    const fullQuery = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) fullQuery.append(key, item);
+    }
+    redirect(canonicalPath + (fullQuery.size ? `?${fullQuery}` : ""));
+  }
   // `v` names a version by slug (`2.0.5`); older links use `versionId`.
   const requestedVersion = firstQueryValue(query.v) ?? firstQueryValue(query.versionId);
   const inviteToken = firstQueryValue(query.invite);
-  const reviewPath = `/review/${encodeURIComponent(shareId)}`;
+  const reviewPath = canonicalPath ?? `/review/${encodeURIComponent(shareId)}`;
   const redirectQuery = new URLSearchParams();
   for (const key of ["v", "versionId", "compare", "compareFrom", "compareTo", "compareFrame", "compareMode"] as const) {
     const value = firstQueryValue(query[key]);

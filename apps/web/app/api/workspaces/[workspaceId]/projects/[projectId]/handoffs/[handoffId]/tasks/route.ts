@@ -1,3 +1,4 @@
+import { reviewPath } from "@/src/lib/review-links";
 import { z } from "zod";
 import { getHandoff } from "@/src/server/repositories/handoffs";
 import { listLinkedExternalTasks, updateLinkedExternalTaskWorkLinks } from "@/src/server/repositories/linked-external-tasks";
@@ -60,7 +61,7 @@ export async function POST(request: Request, context: TasksRoute) {
     if (!version || version.handoffId !== handoffId) return Response.json({ error: "Version not found in this handoff." }, { status: 404 });
     const baseUrl = process.env.BETTER_AUTH_URL || new URL(request.url).origin;
     const canvasPath = handoff.reviewShareId
-      ? `/review/${encodeURIComponent(handoff.reviewShareId)}`
+      ? reviewPath({ ...handoff, reviewShareId: handoff.reviewShareId })
       : `/projects/${encodeURIComponent(projectId)}/handoffs/${encodeURIComponent(handoffId)}`;
     const handoffUrl = new URL(`${canvasPath}?versionId=${encodeURIComponent(version.id)}`, baseUrl).toString();
     const task = (await linkExternalTaskToHandoff({

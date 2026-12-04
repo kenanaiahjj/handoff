@@ -30,7 +30,7 @@ export async function POST(request: Request, context: PublishRoute) {
     if (!published) return Response.json({ error: "Handoff version not found." }, { status: 404 });
 
     const origin = process.env.BETTER_AUTH_URL || new URL(request.url).origin;
-    const reviewUrl = new URL(`/review/${encodeURIComponent(published.reviewShareId)}`, origin).toString();
+    const reviewUrl = new URL(published.reviewPath, origin).toString();
     return Response.json({ ...published, reviewUrl }, { status: 200 });
   } catch (error) {
     if (error instanceof WorkspaceAccessError) {

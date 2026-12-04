@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { newReviewLinkCode, reviewPath } from "../../lib/review-links.ts";
 import type { PostgresDatabase } from "../db";
 import { hashHandoffInviteToken, normalizeInviteEmail, type HandoffInviteRole, type HandoffSharingMode } from "./handoff-sharing.ts";
 
@@ -16,17 +17,19 @@ export async function updateHandoffSharingModeInDatabase(
 ) {
   if (input.revokePublicLink) {
     if (input.mode !== "workspace") return false;
+    // A new share id and link code: every old address, readable or not, stops working.
     const newShareId = randomUUID();
+    const newLinkCode = newReviewLinkCode();
     const revokedAt = new Date().toISOString();
     const revoke = database.transaction(async () => {
       const result = (await database
         .prepare(
-          `UPDATE handoff SET sharing_mode = 'workspace', review_share_id = ?
+          `UPDATE handoff SET sharing_mode = 'workspace', review_share_id = ?, review_link_code = ?
            WHERE id = ? AND workspace_id = ? AND project_id = ?
              AND sharing_mode = 'anyone' AND review_share_id IS NOT NULL
              AND published_version_id IS NOT NULL`,
         )
-        .run(newShareId, input.handoffId, input.workspaceId, input.projectId));
+        .run(newShareId, newLinkCode, input.handoffId, input.workspaceId, input.projectId));
       if (result.changes !== 1) return false;
 
       (await database
@@ -70,14 +73,14 @@ export async function createHandoffInviteInDatabase(
   const insert = database.transaction(async () => {
     const handoff = (await database
       .prepare(
-        `SELECT review_share_id AS reviewShareId
+        `SELECT name, review_share_id AS reviewShareId, review_link_code AS reviewLinkCode
          FROM handoff
          WHERE id = ? AND workspace_id = ? AND project_id = ?
            AND sharing_mode = 'invited'
            AND review_share_id IS NOT NULL AND published_version_id IS NOT NULL
          FOR UPDATE`,
       )
-      .get(input.handoffId, input.workspaceId, input.projectId)) as { reviewShareId: string } | undefined;
+      .get(input.handoffId, input.workspaceId, input.projectId)) as { name: string; reviewShareId: string; reviewLinkCode: string | null } | undefined;
     if (!handoff) return null;
 
     (await database
@@ -111,6 +114,7 @@ export async function createHandoffInviteInDatabase(
       email,
       role: input.role ?? "exec",
       reviewShareId: handoff.reviewShareId,
+      reviewPath: reviewPath(handoff),
       expiresAt: input.expiresAt,
       createdAt: now,
     };

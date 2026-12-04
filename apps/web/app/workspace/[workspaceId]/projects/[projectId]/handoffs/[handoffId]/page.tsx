@@ -2,6 +2,7 @@ import { roleFeaturesFor } from "@/src/server/services/workspace-settings";
 import Link from "next/link";
 import { workspaceRouteSlugs } from "@/src/server/services/route-slugs";
 import { assignVersionSlugs, findVersionBySlug } from "@/src/lib/route-slugs";
+import { reviewPath } from "@/src/lib/review-links";
 import { headers } from "next/headers";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
@@ -229,7 +230,7 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
         selectedVersion={version}
         initialCompareRouteState={initialCompareRouteState}
         versionHrefPrefix={routePath}
-        reviewHref={handoff.reviewShareId ? `/review/${encodeURIComponent(handoff.reviewShareId)}` : null}
+        reviewHref={handoff.reviewShareId ? reviewPath({ ...handoff, reviewShareId: handoff.reviewShareId }) : null}
         reviewShareId={handoff.reviewShareId}
         publishedVersionId={handoff.publishedVersionId}
         canManageIntegrations={true}
