@@ -860,21 +860,53 @@ function contentFingerprint(contentType: string, bytes: Uint8Array) {
 }
 
 /**
- * The same component instance at the same size, rotation and variable modes, with nothing overridden,
- * renders identically on every screen: export it once and point the other copies at that file.
- * Anything else (overrides, detached copies, vectors) is exported on its own.
+ * Shares one exported file between copies of an icon only when they must render identically: a
+ * top-level instance of the same main component, nothing overridden, the same size, the same
+ * on-canvas transform (rotation, flips and scale, including any rotated or flipped parent group),
+ * opacity, blend mode, component properties and variable modes. An instance inside another instance
+ * is never shared: it can inherit overrides (a white icon inside a button) that Figma doesn't list
+ * on it. When anything can't be read, the copy is exported on its own.
  */
 export function iconRepeatKey(node: SceneNode, rect: Rect, mainComponentId: string | undefined) {
   if (!mainComponentId || nodeProperty(node, "type") !== "INSTANCE") return null;
   const overrides = nodeProperty(node, "overrides");
   if (!Array.isArray(overrides) || overrides.length) return null;
-  const rotation = nodeProperty(node, "rotation");
-  const modes = nodeProperty(node, "resolvedVariableModes");
-  let modeKey = "";
-  try { modeKey = modes && typeof modes === "object" ? JSON.stringify(Object.entries(modes).sort()) : ""; }
-  catch { return null; }
-  const size = `${Math.round(rect.width * 100) / 100}x${Math.round(rect.height * 100) / 100}`;
-  return `${mainComponentId}|${size}|${typeof rotation === "number" ? Math.round(rotation * 100) / 100 : 0}|${modeKey}`;
+  try {
+    for (let parent = node.parent; parent && parent.type !== "PAGE" && parent.type !== "DOCUMENT"; parent = parent.parent) {
+      if (parent.type === "INSTANCE") return null;
+    }
+  } catch {
+    return null;
+  }
+  const transform = nodeProperty(node, "absoluteTransform");
+  if (!Array.isArray(transform) || transform.length < 2 || !Array.isArray(transform[0]) || !Array.isArray(transform[1])) return null;
+  const linear = [transform[0][0], transform[0][1], transform[1][0], transform[1][1]];
+  if (linear.some((value) => typeof value !== "number" || !Number.isFinite(value))) return null;
+  const opacity = nodeProperty(node, "opacity");
+  const blendMode = nodeProperty(node, "blendMode");
+  const scaleFactor = nodeProperty(node, "scaleFactor");
+  let detailKey = "";
+  try {
+    const modes = nodeProperty(node, "resolvedVariableModes");
+    const properties = nodeProperty(node, "componentProperties");
+    detailKey = JSON.stringify([
+      modes && typeof modes === "object" ? Object.entries(modes).sort() : null,
+      properties && typeof properties === "object" ? Object.entries(properties).sort() : null,
+    ]);
+  } catch {
+    return null;
+  }
+  const round = (value: number, places: number) => Math.round(value * places) / places;
+  const size = `${round(rect.width, 100)}x${round(rect.height, 100)}`;
+  return [
+    mainComponentId,
+    size,
+    linear.map((value) => round(value as number, 1000)).join(","),
+    typeof opacity === "number" ? round(opacity, 1000) : 1,
+    typeof blendMode === "string" ? blendMode : "",
+    typeof scaleFactor === "number" ? round(scaleFactor, 1000) : 1,
+    detailKey,
+  ].join("|");
 }
 
 /** The fonts a text layer uses, for the missing-font warning. */

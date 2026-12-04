@@ -1074,6 +1074,8 @@ function confirmBeforeUpload(input: { capture: CaptureReadyMessage; changedScree
     const onAbort = () => finish(false);
     input.signal.addEventListener("abort", onAbort);
     uploadCheckDecision = finish;
+    // Cancelled just before the card opened: close it straight away instead of waiting on it.
+    if (input.signal.aborted) onAbort();
   });
 }
 uploadCheckConfirm.addEventListener("click", () => uploadCheckDecision?.(true));

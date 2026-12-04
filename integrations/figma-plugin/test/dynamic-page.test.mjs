@@ -1308,10 +1308,11 @@ test("marks mixed text-run metrics as mixed instead of using one node-level valu
   assert.equal(typography.letterSpacing.value, null);
 });
 
-function iconInstance(fixture, id, x, { overrides = [], componentId = "icon-check", onExport } = {}) {
+function iconInstance(fixture, id, x, { overrides = [], componentId = "icon-check", onExport, parent = fixture.frame, linear = [1, 0, 0, 1] } = {}) {
   const instance = {
     id, type: "INSTANCE", name: "Check icon", visible: true, overrides, rotation: 0,
-    absoluteBoundingBox: { x, y: 20, width: 18, height: 18 }, fills: [], strokes: [], parent: fixture.frame,
+    absoluteTransform: [[linear[0], linear[1], x], [linear[2], linear[3], 20]], opacity: 1, blendMode: "PASS_THROUGH",
+    absoluteBoundingBox: { x, y: 20, width: 18, height: 18 }, fills: [], strokes: [], parent,
     async getMainComponentAsync() { return { id: componentId, name: "Check icon" }; },
     async exportAsync() {
       onExport?.(id);
@@ -1345,6 +1346,50 @@ test("exports a repeated icon instance once and points every unmodified copy at 
   assert.equal(keyOf("icon-b"), keyOf("icon-a"));
   assert.equal(keyOf("icon-c"), keyOf("icon-a"));
   assert.ok(result.layerRenders.some((render) => render.key === keyOf("icon-a")));
+});
+
+test("never shares an icon file with a flipped copy or a copy inside another component", async () => {
+  const fixture = installCaptureFixture();
+  const exported = [];
+  // A button instance whose main component recolors its nested icon: Figma lists no overrides on
+  // the nested icon, so it must not reuse the plain icon's file.
+  const button = { id: "button", type: "INSTANCE", name: "Button", visible: true, overrides: [], rotation: 0,
+    absoluteBoundingBox: { x: 100, y: 0, width: 80, height: 40 }, fills: [], strokes: [], parent: fixture.frame,
+    async getMainComponentAsync() { return { id: "button-main", name: "Button" }; },
+    async exportAsync() { throw new Error("should not export"); } };
+  button.children = [
+    iconInstance(fixture, "icon-in-button", 110, { parent: button, onExport: (id) => exported.push(id) }),
+    { id: "button-label", type: "TEXT", name: "Label", visible: true, characters: "Done", absoluteBoundingBox: { x: 132, y: 10, width: 40, height: 20 }, fills: [], strokes: [], children: [], parent: button },
+  ];
+  fixture.frame.children = [
+    iconInstance(fixture, "icon-plain", 0, { onExport: (id) => exported.push(id) }),
+    // Flipped vertically: same rotation (0) as the plain icon, different look.
+    iconInstance(fixture, "icon-flipped", 20, { linear: [1, 0, 0, -1], onExport: (id) => exported.push(id) }),
+    button,
+  ];
+
+  const result = await captureFigmaCanvas("selected", () => {});
+  const nodes = result.payload.frames[0].nodes;
+  const keyOf = (id) => nodes.find((node) => node.sourceNodeId === id)?.sourcePayload.layerExportAssetKey;
+
+  // Each copy is rendered by Figma itself (identical bytes may still share one upload afterwards).
+  assert.deepEqual(exported.sort(), ["icon-flipped", "icon-in-button", "icon-plain"]);
+  assert.equal(result.layerAssetReport.repeatCount, 0);
+  assert.ok(keyOf("icon-flipped") && keyOf("icon-in-button"));
+});
+
+test("an icon whose transform can't be read is exported on its own", async () => {
+  const fixture = installCaptureFixture();
+  const exported = [];
+  const a = iconInstance(fixture, "icon-a", 0, { onExport: (id) => exported.push(id) });
+  const b = iconInstance(fixture, "icon-b", 20, { onExport: (id) => exported.push(id) });
+  delete a.absoluteTransform; delete b.absoluteTransform;
+  fixture.frame.children = [a, b];
+
+  const result = await captureFigmaCanvas("selected", () => {});
+
+  assert.deepEqual(exported.sort(), ["icon-a", "icon-b"]);
+  assert.equal(result.layerAssetReport.repeatCount, 0);
 });
 
 test("reports fonts missing on this computer with the text layers that use them", async () => {
