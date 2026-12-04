@@ -8,6 +8,7 @@ import { listProjectTeam } from "@/src/server/services/project-access";
 import { getCanvasVersion } from "@/src/server/services/version-canvas";
 import { HandoffReviewSurface, type ReviewVersionSummary } from "@/src/components/canvas/HandoffReviewSurface";
 import { parseCompareRouteState, type CompareRouteState } from "@/src/components/canvas/compare-state";
+import { findVersionBySlug } from "@/src/lib/route-slugs";
 import { ReviewWelcome } from "@/src/components/canvas/ReviewWelcome";
 import { reviewWelcomeCookie } from "@/src/components/canvas/review-welcome-state";
 
@@ -22,6 +23,7 @@ export const instant = false;
 type PublishedReviewPageProps = {
   params: Promise<{ shareId: string }>;
   searchParams: Promise<{
+    v?: string | string[];
     versionId?: string | string[];
     compare?: string | string[];
     compareFrom?: string | string[];
@@ -39,11 +41,12 @@ function firstQueryValue(value: string | string[] | undefined) {
 export default async function PublishedReviewPage({ params, searchParams }: PublishedReviewPageProps) {
   const { shareId } = await params;
   const query = await searchParams;
-  const requestedVersionId = firstQueryValue(query.versionId);
+  // `v` names a version by slug (`2.0.5`); older links use `versionId`.
+  const requestedVersion = firstQueryValue(query.v) ?? firstQueryValue(query.versionId);
   const inviteToken = firstQueryValue(query.invite);
   const reviewPath = `/review/${encodeURIComponent(shareId)}`;
   const redirectQuery = new URLSearchParams();
-  for (const key of ["versionId", "compare", "compareFrom", "compareTo", "compareFrame", "compareMode"] as const) {
+  for (const key of ["v", "versionId", "compare", "compareFrom", "compareTo", "compareFrame", "compareMode"] as const) {
     const value = firstQueryValue(query[key]);
     if (value) redirectQuery.set(key, value);
   }
@@ -83,7 +86,8 @@ export default async function PublishedReviewPage({ params, searchParams }: Publ
   const comparisonSearch = new URLSearchParams();
   for (const key of ["compare", "compareFrom", "compareTo", "compareFrame", "compareMode"] as const) {
     const value = firstQueryValue(query[key]);
-    if (value) comparisonSearch.set(key, value);
+    const resolved = key === "compareFrom" || key === "compareTo" ? findVersionBySlug(versions, value)?.id : value;
+    if (resolved) comparisonSearch.set(key, resolved);
   }
   const parsedCompareRouteState = parseCompareRouteState(comparisonSearch);
   const initialCompareRouteState: CompareRouteState | null = parsedCompareRouteState &&
@@ -91,7 +95,7 @@ export default async function PublishedReviewPage({ params, searchParams }: Publ
     versions.some((entry) => entry.id === parsedCompareRouteState.toVersionId)
     ? parsedCompareRouteState
     : null;
-  const selectedVersion = versions.find((version) => version.id === requestedVersionId) ??
+  const selectedVersion = findVersionBySlug(versions, requestedVersion) ??
     versions.find((version) => version.id === initialCompareRouteState?.toVersionId) ??
     versions[0];
   if (!selectedVersion) notFound();
@@ -107,7 +111,7 @@ export default async function PublishedReviewPage({ params, searchParams }: Publ
   // First look at this version: a short welcome before the canvas. Deep links (a version or a
   // comparison in the URL) go straight to what they point at.
   const selectedIndex = versions.findIndex((entry) => entry.id === selectedVersion.id);
-  const showWelcome = !requestedVersionId && !initialCompareRouteState &&
+  const showWelcome = !requestedVersion && !initialCompareRouteState &&
     (await cookies()).get(reviewWelcomeCookie)?.value !== selectedVersion.id;
 
   const surface = (

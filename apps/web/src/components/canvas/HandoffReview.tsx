@@ -6,6 +6,7 @@ import { HandoffCanvas, type ReviewDockPanels, type ReviewMetadata } from "./Han
 import type { CanvasFrameChangeStatus, CanvasFrameOption, FrameComparisonSummary } from "./FrameNavigator";
 import { VersionCompare, type CompareResult, type VersionOption } from "./VersionCompare";
 import { updateCompareRouteUrl, type CompareRouteState } from "./compare-state";
+import { assignVersionSlugs } from "@/src/lib/route-slugs";
 import { ChangesListView } from "./ChangesListView";
 import { loadComparisonWithRetry } from "./compare-retry";
 import { unpackCanvasNodes, type PackedCanvasNode } from "./canvas-node-summary";
@@ -104,10 +105,12 @@ export function HandoffReview({
     onToggle: () => setSinceLastVisit((current) => !current),
   } : null;
 
+  const versionSlugs = useMemo(() => assignVersionSlugs(versions), [versions]);
+  const versionSlug = useCallback((versionId: string) => versionSlugs.get(versionId) ?? versionId, [versionSlugs]);
   const writeCompareRouteState = useCallback((state: CompareRouteState | null) => {
-    window.history.replaceState(null, "", updateCompareRouteUrl(window.location.href, state));
+    window.history.replaceState(null, "", updateCompareRouteUrl(window.location.href, state, versionSlug));
     setCompareRouteState(state);
-  }, []);
+  }, [versionSlug]);
 
   const openComparison = useCallback((frameId?: string) => {
     const chronological = [...versions].sort((left, right) => left.createdAt.localeCompare(right.createdAt));
@@ -127,7 +130,8 @@ export function HandoffReview({
   const closeComparison = useCallback(() => {
     const url = new URL(updateCompareRouteUrl(window.location.href, null));
     const nextVersionId = compareRouteState?.toVersionId ?? selectedVersionId;
-    url.searchParams.set("versionId", nextVersionId);
+    url.searchParams.delete("versionId");
+    url.searchParams.set("v", versionSlug(nextVersionId));
     if (nextVersionId !== selectedVersionId) {
       window.location.assign(url.toString());
       return;
@@ -135,7 +139,7 @@ export function HandoffReview({
     window.history.replaceState(null, "", url.toString());
     setCompareRouteState(null);
     setComparisonOpen(false);
-  }, [compareRouteState, selectedVersionId]);
+  }, [compareRouteState, selectedVersionId, versionSlug]);
 
   const handleCompareRouteStateChange = useCallback((state: CompareRouteState) => {
     writeCompareRouteState(state);

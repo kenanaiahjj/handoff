@@ -27,7 +27,11 @@ export function parseCompareRouteState(search: URLSearchParams): CompareRouteSta
   };
 }
 
-export function updateCompareRouteUrl(href: string, state: CompareRouteState | null): string {
+/**
+ * The page address for a comparison. `slugFor` turns a version id into its readable slug (`2.0.5`);
+ * without it the ids go in as they are, and the server still reads them.
+ */
+export function updateCompareRouteUrl(href: string, state: CompareRouteState | null, slugFor: (versionId: string) => string = (id) => id): string {
   const url = new URL(href);
   if (!state) {
     for (const key of ["compare", "compareFrom", "compareTo", "compareFrame", "compareMode"]) {
@@ -37,9 +41,10 @@ export function updateCompareRouteUrl(href: string, state: CompareRouteState | n
   }
 
   url.searchParams.set("compare", "1");
-  url.searchParams.set("compareFrom", state.fromVersionId);
-  url.searchParams.set("compareTo", state.toVersionId);
-  url.searchParams.set("versionId", state.toVersionId);
+  url.searchParams.set("compareFrom", slugFor(state.fromVersionId));
+  url.searchParams.set("compareTo", slugFor(state.toVersionId));
+  url.searchParams.delete("versionId");
+  url.searchParams.set("v", slugFor(state.toVersionId));
   if (state.frameId) url.searchParams.set("compareFrame", state.frameId);
   else url.searchParams.delete("compareFrame");
   if (state.mode) url.searchParams.set("compareMode", state.mode);

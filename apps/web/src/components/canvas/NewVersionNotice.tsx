@@ -60,8 +60,8 @@ export function NewVersionNotice({
 
   const open = () => {
     setDismissedId(latest.id);
-    const separator = versionHref.includes("?") ? "&" : "?";
-    router.push(`${versionHref}${separator}versionId=${encodeURIComponent(latest.id)}`);
+    // The handoff address with no version opens the newest one.
+    router.push(versionHref);
     router.refresh();
   };
 

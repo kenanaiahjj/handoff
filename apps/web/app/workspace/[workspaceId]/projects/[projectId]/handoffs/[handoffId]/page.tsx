@@ -1,6 +1,7 @@
 import { roleFeaturesFor } from "@/src/server/services/workspace-settings";
 import Link from "next/link";
 import { workspaceRouteSlugs } from "@/src/server/services/route-slugs";
+import { assignVersionSlugs, findVersionBySlug } from "@/src/lib/route-slugs";
 import { headers } from "next/headers";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
@@ -38,6 +39,7 @@ export const instant = false;
 type HandoffPageProps = {
   params: Promise<{ workspaceId: string; projectId: string; handoffId: string }>;
   searchParams: Promise<{
+    v?: string | string[];
     versionId?: string | string[];
     compare?: string | string[];
     compareFrom?: string | string[];
@@ -98,7 +100,9 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
   const comparisonSearch = new URLSearchParams();
   for (const key of ["compare", "compareFrom", "compareTo", "compareFrame", "compareMode"] as const) {
     const value = firstQueryValue(query[key]);
-    if (value) comparisonSearch.set(key, value);
+    // Versions are named by slug (`2.0.5`) or, in older links, by id.
+    const resolved = key === "compareFrom" || key === "compareTo" ? findVersionBySlug(versions, value)?.id : value;
+    if (resolved) comparisonSearch.set(key, resolved);
   }
   const parsedCompareRouteState = parseCompareRouteState(comparisonSearch);
   const initialCompareRouteState: CompareRouteState | null = parsedCompareRouteState &&
@@ -106,7 +110,7 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
     versions.some((entry) => entry.id === parsedCompareRouteState.toVersionId)
     ? parsedCompareRouteState
     : null;
-  const requestedVersionId = firstQueryValue(query.versionId) ?? initialCompareRouteState?.toVersionId;
+  const requestedVersionId = findVersionBySlug(versions, firstQueryValue(query.v) ?? firstQueryValue(query.versionId))?.id ?? initialCompareRouteState?.toVersionId;
   const selectedVersion = versions.find((version) => version.id === requestedVersionId) ?? versions[0];
   const version = (await getCanvasVersion({ workspaceId, versionId: selectedVersion.id }));
   if (!version || version.handoffId !== handoffId) notFound();
@@ -125,6 +129,8 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
     : () => markHandoffVisited({ userId: session.user.id, workspaceId, handoffId, versionId: selectedVersion.id });
   const routes = await workspaceRouteSlugs(workspaceId);
   const routePath = routes.handoff(projectId, handoffId);
+  const versionSlugs = assignVersionSlugs(versions);
+  const versionHref = (versionId: string) => routePath + "?v=" + encodeURIComponent(versionSlugs.get(versionId) ?? versionId);
   const dockPanels = {
     version: canCreateVersion ? (
       <div className="space-y-3">
@@ -143,7 +149,7 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
             sourceRevisionId: version.sourceRevisionId ?? null,
             contentHash: version.contentHash,
           }}
-          versionHref={(versionId) => routePath + "?versionId=" + encodeURIComponent(versionId)}
+          versionHref={versionHref}
           versions={versions}
           visualOnly={visualOnly}
           timeline={
@@ -151,7 +157,7 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
               <VersionTimeline
                 currentId={selectedVersion.id}
                 publishedVersionId={handoff.publishedVersionId}
-                versionHref={(versionId) => routePath + "?versionId=" + encodeURIComponent(versionId)}
+                versionHref={versionHref}
                 versions={versions.map(({ id, versionLabel, releaseNote, createdAt, createdBy }) => ({ id, versionLabel, releaseNote, createdAt: String(createdAt), createdBy }))}
               />
             </Suspense>
@@ -159,7 +165,7 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
         />
         <ChangelogPanel
           endpoint={`/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/handoffs/${encodeURIComponent(handoffId)}/changelog`}
-          versions={versions.map(({ id, versionLabel }) => ({ id, versionLabel }))}
+          versions={versions.map(({ id, versionLabel, createdAt }) => ({ id, versionLabel, createdAt: String(createdAt) }))}
           selectedVersionId={selectedVersion.id}
           versionHrefPrefix={routePath}
           mcp={{ projectId, handoffId, handoffName: handoff.name, integrationsHref: `/integrations` }}

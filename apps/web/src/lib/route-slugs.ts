@@ -52,3 +52,53 @@ function safeDecode(value: string) {
     return value;
   }
 }
+
+/**
+ * Readable version addresses: `?v=2.0.5` instead of `?versionId=<uuid>`. A version's slug is the
+ * number part of its label ("2.0.5 · Schedules" → "2.0.5"). Labels never change, so slugs are stable:
+ * the oldest version with a number keeps the bare number, and later versions sharing it use their
+ * whole label ("2.0.5-schedules"), with id characters added only if that is taken too.
+ */
+type VersionSlugInput = { id: string; versionLabel: string; createdAt: string | Date };
+
+function versionPartSlug(value: string) {
+  return value
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9.]+/g, "-")
+    .replace(/^[-.]+|[-.]+$/g, "")
+    .slice(0, 60)
+    .replace(/[-.]+$/g, "");
+}
+
+function versionNumberSlug(label: string) {
+  return versionPartSlug(label.trim().split("·")[0] ?? "");
+}
+
+/** Version id → slug, for every version of one handoff. */
+export function assignVersionSlugs(versions: ReadonlyArray<VersionSlugInput>) {
+  const oldestFirst = [...versions].sort((left, right) =>
+    String(left.createdAt).localeCompare(String(right.createdAt)) || left.id.localeCompare(right.id));
+  const taken = new Set<string>();
+  const result = new Map<string, string>();
+  for (const version of oldestFirst) {
+    const suffix = version.id.replace(/-/g, "").slice(0, 6).toLowerCase();
+    const full = versionPartSlug(version.versionLabel);
+    const candidates = [versionNumberSlug(version.versionLabel), full, full ? `${full}-${suffix}` : suffix];
+    const slug = candidates.find((candidate) => candidate && !isUuid(candidate) && !taken.has(candidate)) ?? version.id;
+    taken.add(slug);
+    result.set(version.id, slug);
+  }
+  return result;
+}
+
+/** The version a `v`, `compareFrom` or `compareTo` value points at: its slug, or its id from older links. */
+export function findVersionBySlug<T extends VersionSlugInput>(versions: ReadonlyArray<T>, value: string | null | undefined) {
+  if (!value) return null;
+  const decoded = safeDecode(value).trim().toLowerCase();
+  if (!decoded) return null;
+  if (isUuid(decoded)) return versions.find((version) => version.id.toLowerCase() === decoded) ?? null;
+  const slugs = assignVersionSlugs(versions);
+  return versions.find((version) => slugs.get(version.id) === decoded) ?? null;
+}

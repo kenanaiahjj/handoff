@@ -4,6 +4,7 @@ import { useObject } from "@ai-sdk/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { generatedChangelogSchema } from "@/src/server/ai/schema";
 import { evidenceCanvasHref } from "./evidence-link";
+import { assignVersionSlugs } from "@/src/lib/route-slugs";
 
 type Audience = "product" | "developer" | "qa";
 type Evidence = {
@@ -34,7 +35,7 @@ type Draft = {
 
 type ChangelogPanelProps = {
   endpoint: string;
-  versions: Array<{ id: string; versionLabel: string }>;
+  versions: Array<{ id: string; versionLabel: string; createdAt: string }>;
   selectedVersionId: string;
   versionHrefPrefix: string;
   /** IDs for the prompt people paste into their own AI client, which drafts over MCP. */
@@ -70,6 +71,7 @@ const audienceLabels: Record<Audience, string> = {
 };
 
 export function ChangelogPanel({ endpoint, versions, selectedVersionId, versionHrefPrefix, mcp }: ChangelogPanelProps) {
+  const versionSlugs = useMemo(() => assignVersionSlugs(versions), [versions]);
   const [promptCopied, setPromptCopied] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [configured, setConfigured] = useState<boolean | null>(null);
@@ -360,7 +362,7 @@ export function ChangelogPanel({ endpoint, versions, selectedVersionId, versionH
                           <summary className="cursor-pointer font-medium text-foreground-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Evidence · {evidence.label}</summary>
                           <p className="mt-2 leading-5 text-foreground-subtle">{evidence.details}</p>
                           <p className="mt-1 break-all font-mono text-[10px] text-foreground-subtle">{[evidence.path, evidence.sourceNodeId].filter(Boolean).join(" · ") || evidence.kind}</p>
-                            <a aria-label={`Open ${evidence.label} ${evidence.sourceNodeId ? "element" : "screen"} in the canvas`} className="mt-2 inline-flex min-h-8 items-center rounded-control px-2 text-xs font-medium text-foreground underline decoration-border-strong underline-offset-2 hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" href={evidenceCanvasHref(versionHrefPrefix, evidence)}>
+                            <a aria-label={`Open ${evidence.label} ${evidence.sourceNodeId ? "element" : "screen"} in the canvas`} className="mt-2 inline-flex min-h-8 items-center rounded-control px-2 text-xs font-medium text-foreground underline decoration-border-strong underline-offset-2 hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" href={evidenceCanvasHref(versionHrefPrefix, evidence, (id) => versionSlugs.get(id) ?? id)}>
                               Open {evidence.sourceNodeId ? "element" : "screen"} in canvas
                             </a>
                         </details>

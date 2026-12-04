@@ -7,6 +7,7 @@ import { getProject } from "@/src/server/repositories/projects";
 import { getCanvasVersion } from "@/src/server/services/version-canvas";
 import { HandoffReviewSurface, type ReviewVersionSummary } from "@/src/components/canvas/HandoffReviewSurface";
 import { parseCompareRouteState, type CompareRouteState } from "@/src/components/canvas/compare-state";
+import { findVersionBySlug } from "@/src/lib/route-slugs";
 
 // The first visit after a deploy may build the Playground (two versions and their images).
 export const maxDuration = 120;
@@ -56,7 +57,8 @@ export default async function PlaygroundPage({ searchParams }: PlaygroundPagePro
   const comparison = new URLSearchParams();
   for (const key of ["compare", "compareFrom", "compareTo", "compareFrame", "compareMode"]) {
     const value = first(query[key]);
-    if (value) comparison.set(key, value);
+    const resolved = key === "compareFrom" || key === "compareTo" ? findVersionBySlug(versions, value)?.id : value;
+    if (resolved) comparison.set(key, resolved);
   }
   const parsed = parseCompareRouteState(comparison);
   const compareState: CompareRouteState | null = parsed &&
@@ -64,8 +66,7 @@ export default async function PlaygroundPage({ searchParams }: PlaygroundPagePro
     versions.some((entry) => entry.id === parsed.toVersionId)
     ? parsed
     : null;
-  const requestedVersionId = first(query.versionId);
-  const selected = versions.find((entry) => entry.id === requestedVersionId) ??
+  const selected = findVersionBySlug(versions, first(query.v) ?? first(query.versionId)) ??
     versions.find((entry) => entry.id === compareState?.toVersionId) ??
     versions[0];
   const version = await getCanvasVersion({ workspaceId: handoff.workspaceId, versionId: selected.id });

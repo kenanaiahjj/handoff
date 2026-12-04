@@ -63,6 +63,7 @@ import { cssTextForNode } from "./css-from-node";
 import { screensInFlowOrder } from "./screen-flow-order";
 import { prefetchScreenImages, screenPrefetchPlan } from "./screen-prefetch";
 import type { RoleFeatureFlags } from "@/src/lib/role-features";
+import { assignVersionSlugs } from "@/src/lib/route-slugs";
 import type { SnapshotDiffChange } from "../../server/services/diff";
 
 export type ReviewMetadata = {
@@ -680,6 +681,8 @@ export function HandoffCanvas({
   }, []);
   const overviewOrigin = useMemo(() => ({ sourceX: overviewFrame.sourceX, sourceY: overviewFrame.sourceY }), [overviewFrame.sourceX, overviewFrame.sourceY]);
   const presenceScreenNames = useMemo(() => Object.fromEntries(screens.map((screen) => [screen.id, screen.name])), [screens]);
+  const versionSlugs = useMemo(() => assignVersionSlugs(metadata.versions), [metadata.versions]);
+  const versionHref = (versionId: string) => `${metadata.versionHrefPrefix}?v=${encodeURIComponent(versionSlugs.get(versionId) ?? versionId)}`;
   const presenceVersionLabels = useMemo(() => Object.fromEntries(metadata.versions.map((version) => [version.id, version.versionLabel])), [metadata.versions]);
   const { overlay: markupOverlay } = markup;
   const { overlay: eyedropperOverlay } = eyedropper;
@@ -1458,7 +1461,9 @@ export function HandoffCanvas({
         body: JSON.stringify({ versionId: payload.versionId }),
       }).catch(() => null);
       updateDraft(new Set());
-      router.push(`${metadata.versionHrefPrefix}?versionId=${encodeURIComponent(payload.versionId)}`);
+      // The new version is the newest, which the handoff address opens by default.
+      router.push(metadata.versionHrefPrefix);
+      router.refresh();
       return null;
     } catch (cause) {
       setRemovingScreen(false);
@@ -1880,7 +1885,7 @@ export function HandoffCanvas({
                 className="h-7 w-full min-w-0 max-w-[260px] appearance-none truncate xl:max-w-[340px] 2xl:max-w-[420px] rounded-[7px] border border-white/[0.08] bg-white/[0.03] bg-[length:12px] bg-[position:right_7px_center] py-0 pl-2 !pr-7 font-mono text-[11px] text-foreground-muted transition-colors hover:border-white/[0.16] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                 id="review-version-select"
                 title={metadata.versions.find((version) => version.id === metadata.selectedVersionId)?.versionLabel}
-                onChange={(event) => window.location.assign(metadata.versionHrefPrefix + "?versionId=" + encodeURIComponent(event.target.value))}
+                onChange={(event) => window.location.assign(versionHref(event.target.value))}
                 value={metadata.selectedVersionId}
               >
                 {metadata.versions.map((version, index) => (
@@ -2056,7 +2061,7 @@ export function HandoffCanvas({
       {newerPublished ? (
         <div className="flex min-h-10 items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2 text-[12px] text-foreground-muted">
           <p className="flex min-w-0 items-center gap-2"><span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warning" /><span className="truncate">You&apos;re viewing an older version. {newerPublished.versionId !== metadata.publishedVersionId ? "A newer version was just published" : "The published version is newer"}: <span className="font-medium text-foreground">{newerPublished.versionLabel}</span></span></p>
-          <Link className="dial-button shrink-0 px-3 py-1.5 text-[12px]" href={metadata.versionHrefPrefix + "?versionId=" + encodeURIComponent(newerPublished.versionId)}>Open it</Link>
+          <Link className="dial-button shrink-0 px-3 py-1.5 text-[12px]" href={versionHref(newerPublished.versionId)}>Open it</Link>
         </div>
       ) : null}
       {comparisonSummary && !summaryDismissed && (

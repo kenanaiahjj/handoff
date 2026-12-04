@@ -85,7 +85,8 @@ test("writes and clears comparison link state without changing other URL state",
     mode: "pixel-diff",
   });
   const opened = new URL(compareUrl);
-  assert.equal(opened.searchParams.get("versionId"), "v4");
+  assert.equal(opened.searchParams.has("versionId"), false);
+  assert.equal(opened.searchParams.get("v"), "v4");
   assert.equal(opened.searchParams.get("keep"), "1");
   assert.deepEqual(compareState.parseCompareRouteState(opened.searchParams), {
     fromVersionId: "v3",
@@ -101,7 +102,18 @@ test("writes and clears comparison link state without changing other URL state",
   assert.equal(closed.searchParams.has("compareTo"), false);
   assert.equal(closed.searchParams.has("compareFrame"), false);
   assert.equal(closed.searchParams.has("compareMode"), false);
-  assert.equal(closed.searchParams.get("versionId"), "v4");
+  assert.equal(closed.searchParams.get("v"), "v4");
   assert.equal(closed.searchParams.get("keep"), "1");
   assert.equal(closed.hash, "#screen=frame-7");
+});
+
+test("comparison links use readable version slugs when given them", () => {
+  const slugs = { "id-3": "2.0.4", "id-4": "2.0.5" };
+  const url = new URL(compareState.updateCompareRouteUrl("http://localhost:3000/handoff?versionId=id-1", {
+    fromVersionId: "id-3",
+    toVersionId: "id-4",
+    frameId: null,
+    mode: null,
+  }, (id) => slugs[id]));
+  assert.equal(url.search, "?compare=1&compareFrom=2.0.4&compareTo=2.0.5&v=2.0.5");
 });
