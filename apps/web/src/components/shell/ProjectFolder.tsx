@@ -19,7 +19,7 @@ function FolderMark({ src, name }: { src?: string | null; name: string }) {
 /**
  * A project drawn as a closed folder in its colour. The frosted front holds the project's logo and
  * any news in its top corners, who works in it and when it last changed in its bottom ones.
- * Hovering lifts the folder and tips the front open a little.
+ * Hovering lights the card in the folder's colour and tips the front open a little.
  */
 export function ProjectFolder({ href, name, meta, theme, logo, contributors, updatedAt, badge, actions, chip }: {
   href: string;

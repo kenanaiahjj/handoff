@@ -22,7 +22,7 @@ import { McpConnectionPanel } from "./McpConnectionPanel";
 import { CanvasShortcuts } from "./CanvasShortcuts";
 import { PublishChangesDialog } from "./PublishChangesDialog";
 import { AddVersionButton } from "./AddVersionDialog";
-import { ChangesIcon, CommentIcon, CompareIcon, CursorIcon, GridIcon, HandIcon, InspectIcon, KeyboardIcon, MarqueeIcon, EyedropperIcon, PenIcon, MeasureIcon, RulerIcon, FlowIcon, MoreIcon, InfoIcon, NoteIcon, OutlineIcon, PanelLeftIcon, PanelRightIcon, VersionIcon } from "./canvas-icons";
+import { ChangesIcon, CommentIcon, CompareIcon, CursorIcon, GridIcon, HandIcon, InspectIcon, KeyboardIcon, EyedropperIcon, AnnotateIcon, MeasureIcon, RulerIcon, FlowIcon, MoreIcon, InfoIcon, NoteIcon, OutlineIcon, PanelLeftIcon, PanelRightIcon, VersionIcon } from "./canvas-icons";
 import { mergeMarqueeSelection } from "./canvas-marquee";
 import { ScreenSelectionBar } from "./ScreenSelectionBar";
 import { useCanvasMeasure } from "./useCanvasMeasure";
@@ -2352,11 +2352,11 @@ export function HandoffCanvas({
             </button>
             {features.elementInspection ? (
               <button aria-pressed={canvasMode === "inspect" && !commentMode && !canvasTool} className="canvas-tool" onClick={() => { setCanvasTool(null); setCommentMode(false); setCanvasModeOverride("inspect"); setPanelMode("inspect"); }} title="Inspect: select elements (I)" type="button">
-                <CursorIcon /><span className="sr-only">Inspect</span>
+                <InspectIcon /><span className="sr-only">Inspect</span>
               </button>
             ) : null}
             <button aria-pressed={canvasMode === "select" && !commentMode && !canvasTool} className="canvas-tool" onClick={() => { setCanvasTool(null); setCommentMode(false); setAnnotationMode(false); setCanvasModeOverride("select"); }} title="Select screens: drag a box over them, Shift to add more (S)" type="button">
-              <MarqueeIcon /><span className="sr-only">Select screens</span>
+              <CursorIcon /><span className="sr-only">Select screens</span>
             </button>
             {metadata.canComment ? (
               <button
@@ -2380,7 +2380,7 @@ export function HandoffCanvas({
               <EyedropperIcon /><span className="sr-only">Eyedropper</span>
             </button>
             <button aria-pressed={canvasTool === "draw"} className="canvas-tool" onClick={() => chooseCanvasTool("draw")} title="Draw: private pen, highlighter and notes only you see, then snapshot to the clipboard (P)" type="button">
-              <PenIcon /><span className="sr-only">Draw</span>
+              <AnnotateIcon /><span className="sr-only">Draw</span>
             </button>
             <button aria-pressed={canvasTool === "measure"} className="canvas-tool" onClick={() => chooseCanvasTool("measure")} title="Measure: drag between two points for the distance; snaps to screen edges, Shift keeps it straight (R)" type="button">
               <MeasureIcon /><span className="sr-only">Measure</span>

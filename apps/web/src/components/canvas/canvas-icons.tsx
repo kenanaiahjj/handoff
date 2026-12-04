@@ -29,6 +29,10 @@ export const PenIcon = (props: SVGProps<SVGSVGElement>) => (
   // A pencil: body, the band by the eraser, and the sharpened tip.
   <Icon {...props}><path d="M10.6 2.9a1.5 1.5 0 0 1 2.1 0l.4.4a1.5 1.5 0 0 1 0 2.1l-7.6 7.6-3 .6.6-3 7.5-7.7Z" /><path d="m9.3 4.2 2.5 2.5M3.1 10.6l2.3 2.3" /></Icon>
 );
+export const AnnotateIcon = (props: SVGProps<SVGSVGElement>) => (
+  // A sticky note with a folded corner and a couple of written lines.
+  <Icon {...props}><path d="M3.5 2.5h9a1 1 0 0 1 1 1V10l-3.5 3.5H3.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z" /><path d="M13.5 10H11a1 1 0 0 0-1 1v2.5M5 5.8h6M5 8.3h3.5" /></Icon>
+);
 export const NoteIcon = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}><path d="M4 2.8h8v10.4H4zM6 5.5h4M6 8h4M6 10.5h2" /></Icon>
 );
@@ -70,14 +74,14 @@ export const PanelRightIcon = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}><rect height="10" rx="1.5" width="12" x="2" y="3" /><path d="M10 3v10" /></Icon>
 );
 export const MeasureIcon = (props: SVGProps<SVGSVGElement>) => (
-  // A measured span with end caps.
-  <Icon {...props}><path d="M3 8h10M3 5.5v5M13 5.5v5M5.5 8v-1M8 8V6.5M10.5 8v-1" /></Icon>
+  // A straight ruler laid on the diagonal, ticks along one edge.
+  <Icon {...props}><g transform="rotate(-45 8 8)"><rect height="5.4" rx="1" width="13" x="1.5" y="5.3" /><path d="M4.2 5.3v1.6M6.6 5.3v2.4M9 5.3v1.6M11.4 5.3v2.4" /></g></Icon>
 );
 export const RulerIcon = (props: SVGProps<SVGSVGElement>) => (
   // The corner of two rulers.
   <Icon {...props}><path d="M2.5 2.5h11v3h-8v8h-3v-11Z" /><path d="M8 2.5v1.5M10.7 2.5v1.5M2.5 8H4M2.5 10.7H4" /></Icon>
 );
 export const FlowIcon = (props: SVGProps<SVGSVGElement>) => (
-  // Two screens joined by an arrow.
-  <Icon {...props}><rect height="5" rx="1" width="4" x="1.8" y="2.5" /><rect height="5" rx="1" width="4" x="10.2" y="8.5" /><path d="M5.8 5c3 0 4.4.6 4.4 3.5m-1.6-1.2 1.6 1.4 1.4-1.6" /></Icon>
+  // A to B: a start node, an arrow, and the screen it leads to.
+  <Icon {...props}><circle cx="3.6" cy="8" r="2" /><path d="M6.4 8h3.9M8.6 6.2l1.8 1.8-1.8 1.8" /><rect height="4.4" rx="1" width="3.4" x="11.2" y="5.8" /></Icon>
 );
