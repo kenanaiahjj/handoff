@@ -999,8 +999,10 @@ html[data-splash="seen"] .app-splash {
    then slows as if waiting on the server, with a status line that rolls through what's happening.
    Faint artboards settle onto a dot grid that fades from the centre. The centre waits a beat
    before appearing so fast loads never flash it. */
+/* --loader-elapsed (set by CanvasLoadingSkeleton) moves every animation on by that much, so a new
+   skeleton continues the one it replaces instead of starting over. */
 .canvas-loader-rise {
-  animation: canvas-loader-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) var(--loader-delay, 0ms) both;
+  animation: canvas-loader-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--loader-delay, 0ms) - var(--loader-elapsed, 0ms)) both;
 }
 
 @keyframes canvas-loader-rise {
@@ -1024,7 +1026,7 @@ html[data-splash="seen"] .app-splash {
   background-size: 10px 10px;
   -webkit-mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, #000 20%, transparent 85%);
   mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, #000 20%, transparent 85%);
-  animation: canvas-loader-fade 900ms ease-out both;
+  animation: canvas-loader-fade 900ms ease-out calc(0ms - var(--loader-elapsed, 0ms)) both;
 }
 
 .canvas-loader-frames {
@@ -1041,8 +1043,8 @@ html[data-splash="seen"] .app-splash {
   background: linear-gradient(180deg, rgb(255 255 255 / 0.025), rgb(255 255 255 / 0.008));
   opacity: 0;
   animation:
-    canvas-loader-frame-in 900ms cubic-bezier(0.22, 1, 0.36, 1) var(--loader-delay, 0ms) forwards,
-    canvas-loader-frame-glow 3200ms ease-in-out calc(var(--loader-delay, 0ms) + 900ms) infinite;
+    canvas-loader-frame-in 900ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--loader-delay, 0ms) - var(--loader-elapsed, 0ms)) forwards,
+    canvas-loader-frame-glow 3200ms ease-in-out calc(var(--loader-delay, 0ms) + 900ms - var(--loader-elapsed, 0ms)) infinite;
 }
 
 @keyframes canvas-loader-frame-in {
@@ -1056,7 +1058,7 @@ html[data-splash="seen"] .app-splash {
 }
 
 .canvas-loader-center {
-  animation: canvas-loader-center-in 640ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+  animation: canvas-loader-center-in 640ms cubic-bezier(0.22, 1, 0.36, 1) calc(180ms - var(--loader-elapsed, 0ms)) both;
 }
 
 @keyframes canvas-loader-center-in {
@@ -1086,7 +1088,7 @@ html[data-splash="seen"] .app-splash {
   inset: 0;
   background: linear-gradient(115deg, transparent 35%, rgb(255 255 255 / 0.3) 50%, transparent 65%);
   transform: translateX(-120%);
-  animation: canvas-loader-glint 2800ms cubic-bezier(0.65, 0, 0.35, 1) 600ms infinite;
+  animation: canvas-loader-glint 2800ms cubic-bezier(0.65, 0, 0.35, 1) calc(600ms - var(--loader-elapsed, 0ms)) infinite;
 }
 
 @keyframes canvas-loader-glint {
@@ -1111,7 +1113,7 @@ html[data-splash="seen"] .app-splash {
   border-radius: inherit;
   background: linear-gradient(90deg, rgb(255 255 255 / 0.35), rgb(255 255 255 / 0.95));
   clip-path: inset(0 100% 0 0 round 9999px);
-  animation: canvas-loader-progress 24s cubic-bezier(0.2, 0.7, 0.2, 1) 300ms forwards;
+  animation: canvas-loader-progress 24s cubic-bezier(0.2, 0.7, 0.2, 1) calc(300ms - var(--loader-elapsed, 0ms)) forwards;
 }
 
 @keyframes canvas-loader-progress {
@@ -1135,7 +1137,7 @@ html[data-splash="seen"] .app-splash {
   display: flex;
   flex-direction: column;
   align-items: center;
-  animation: canvas-loader-status 5400ms cubic-bezier(0.65, 0, 0.35, 1) 900ms forwards;
+  animation: canvas-loader-status 5400ms cubic-bezier(0.65, 0, 0.35, 1) calc(900ms - var(--loader-elapsed, 0ms)) forwards;
 }
 
 .canvas-loader-status-roll > span {

@@ -1,4 +1,6 @@
-import type { CSSProperties } from "react";
+"use client";
+
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 
 /** Faint artboard outlines that settle onto the canvas behind the mark, as if the screens are arriving. */
 const ghostFrames = [
@@ -12,14 +14,63 @@ const ghostFrames = [
 
 const stagger = (index: number, base = 0, step = 45) => ({ "--loader-delay": `${base + index * step}ms` }) as CSSProperties;
 
+/** Where a settled loader starts: everything has arrived and the status line rests on its last step. */
+const settledMs = 6500;
+
+/**
+ * One loading sequence can pass through several skeletons (the click overlay, the route's loading
+ * screen, the page waiting for its canvas). Each new one picks up the animations where the last one
+ * was, through `--loader-elapsed`, so the wait reads as one loader rather than one restarting.
+ */
+let sequenceStart = 0;
+let showing = 0;
+let lastHiddenAt = -Infinity;
+/** A skeleton that appears within this long of the last one ending continues it. */
+const continueWithinMs = 400;
+
+function useContinuedLoader() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const now = performance.now();
+    let elapsed = 0;
+    if (showing > 0 || now - lastHiddenAt < continueWithinMs) {
+      elapsed = now - sequenceStart;
+    } else {
+      // A new sequence, possibly painted by the server before this ran: date it from its first frame.
+      const starts = element.getAnimations({ subtree: true })
+        .map((animation) => animation.startTime)
+        .filter((time): time is number => typeof time === "number");
+      sequenceStart = starts.length ? Math.min(now, ...starts) : now;
+    }
+    // Continuing replaces a settled start too: carry on from the loader already on screen.
+    if (elapsed > 0) element.style.setProperty("--loader-elapsed", `${Math.round(elapsed)}ms`);
+    showing += 1;
+    return () => {
+      showing -= 1;
+      lastHiddenAt = performance.now();
+    };
+  }, []);
+  return ref;
+}
+
 /**
  * Shown while a handoff canvas streams in. Mirrors the real layout (toolbar, screen list,
- * canvas, details panel) so the page doesn't jump when it loads.
+ * canvas, details panel) so the page doesn't jump when it loads. `settled` starts a fresh one at the
+ * end of its entrance, for when the data is already here and only the canvas is left to draw.
  */
-export function CanvasLoadingSkeleton() {
+export function CanvasLoadingSkeleton({ settled = false }: { settled?: boolean }) {
+  const ref = useContinuedLoader();
   const bar = "skeleton canvas-loader-rise";
   return (
-    <div aria-busy="true" className="canvas-loader flex h-dvh min-h-0 flex-col overflow-hidden bg-surface text-foreground" role="status">
+    <div
+      aria-busy="true"
+      className="canvas-loader flex h-dvh min-h-0 flex-col overflow-hidden bg-surface text-foreground"
+      ref={ref}
+      role="status"
+      style={settled ? ({ "--loader-elapsed": `${settledMs}ms` } as CSSProperties) : undefined}
+    >
       <span className="sr-only">Loading canvas…</span>
       <div aria-hidden="true" className="flex h-12 shrink-0 items-center gap-3 px-3">
         <span className={`${bar} size-6 !rounded-md`} style={stagger(0)} />

@@ -34,7 +34,6 @@ const kept = new Map<string, KeptHandoff>();
 let snapshot: KeptHandoff[] = [];
 /** The kept handoff a tab switch just moved to, until Next.js's own pathname catches up. */
 let switchingTo: string | null = null;
-let hydrated = false;
 const listeners = new Set<() => void>();
 const empty: KeptHandoff[] = [];
 
@@ -124,14 +123,10 @@ export function openKeptHandoff(href: string) {
 /** Wraps a handoff page's content so it stays alive after the person moves to another tab. */
 export function HandoffKeepAlive({ id, path, children }: { id: string; path: string; children: ReactNode }) {
   const pathname = usePathname();
-  // Server render and hydration show the content in place (so the first load streams real HTML);
-  // after that the host owns it. A client navigation shows the skeleton for the one frame before
-  // the host takes over, so the canvas isn't mounted twice.
-  const mode = useSyncExternalStore(
-    subscribe,
-    () => (kept.has(id) ? "host" : hydrated ? "skeleton" : "inline"),
-    () => "inline",
-  );
+  // The host owns the canvas, so it is built once. Until the host takes it (the server render, and
+  // the first frame after a client navigation) the loading skeleton carries on where the route's
+  // own loading screen was, rather than the canvas being rendered here and again in the host.
+  const owned = useSyncExternalStore(subscribe, () => kept.has(id), () => false);
   const router = useRouter();
   // A new render from the server (another version, a refresh) often arrives while this page sits
   // hidden under the kept handoff, where React runs no effects, so hand it over from render too.
@@ -146,9 +141,7 @@ export function HandoffKeepAlive({ id, path, children }: { id: string; path: str
     // the host shows it.
     if (!keptAt(pathname)) router.replace(path + location.search + location.hash);
   }, [id, path, pathname, children, router]);
-  if (mode === "inline") return <>{children}</>;
-  if (mode === "skeleton") return <CanvasLoadingSkeleton />;
-  return null;
+  return owned ? null : <CanvasLoadingSkeleton settled />;
 }
 
 /** For a handoff page that no longer shows a canvas (no versions left): drop the kept one. */
@@ -194,7 +187,6 @@ export function HandoffKeepAliveHost({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   useLayoutEffect(() => {
-    hydrated = true;
     refreshRouter = () => router.refresh();
     return () => {
       refreshRouter = null;
