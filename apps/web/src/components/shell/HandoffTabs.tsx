@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { evictKeptHandoff, openKeptHandoff } from "./handoff-keep-alive";
 
 /** One open handoff, remembered on this device. */
 export type OpenTab = { id: string; href: string; title: string; project: string };
@@ -92,9 +93,11 @@ export function HandoffTabs({ current, homeHref }: { current: OpenTab | null; ho
     const next = list.filter((tab) => tab.id !== id);
     writeTabs(next);
     setTabs(next);
+    evictKeptHandoff(id);
     if (current && id === current.id) {
       const neighbour = next[Math.min(index, next.length - 1)];
-      router.push(neighbour ? neighbour.href + lastScreenHash(neighbour.id) : homeHref);
+      const href = neighbour ? neighbour.href + lastScreenHash(neighbour.id) : homeHref;
+      if (!openKeptHandoff(href)) router.push(href);
     }
   }
 

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition, type FormEvent } from "reac
 import { HandoffAccessDialog } from "./HandoffAccessDialog";
 import { useRouter } from "next/navigation";
 import { useConfirm, type ConfirmOptions } from "@/src/components/ConfirmDialog";
+import { evictKeptHandoff } from "@/src/components/shell/handoff-keep-alive";
 
 function useDeleteAction(input: {
   endpoint: string;
@@ -137,6 +138,7 @@ export function DeleteHandoffButton({ endpoint, handoffName, returnHref }: {
     fallbackError: "Could not delete this handoff.",
     // Stay in the app (no full reload or loading screen): refresh the list, or go back to it.
     afterDelete: () => {
+      evictKeptHandoff(endpoint.split("/").pop() ?? "");
       if (window.location.pathname === new URL(returnHref, window.location.origin).pathname) router.refresh();
       else router.replace(returnHref);
     },
@@ -275,6 +277,7 @@ export function HandoffActions({ endpoint, handoffName, returnHref, archived = f
     },
     fallbackError: "Could not delete this handoff.",
     afterDelete: () => {
+      evictKeptHandoff(endpoint.split("/").pop() ?? "");
       if (window.location.pathname === new URL(returnHref, window.location.origin).pathname) router.refresh();
       else router.replace(returnHref);
     },

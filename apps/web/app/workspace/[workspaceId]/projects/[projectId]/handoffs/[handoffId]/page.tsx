@@ -15,6 +15,7 @@ import { getProject } from "@/src/server/repositories/projects";
 import { listProjectTeam } from "@/src/server/services/project-access";
 import { getCanvasVersion } from "@/src/server/services/version-canvas";
 import { HandoffTabs } from "@/src/components/shell/HandoffTabs";
+import { ForgetKeptHandoff, HandoffKeepAlive } from "@/src/components/shell/handoff-keep-alive";
 import { MentionProvider } from "@/src/components/comments/mentions";
 import { MobileReview, type MobileScreen } from "@/src/components/canvas/MobileReview";
 import { changedFrameIdsBetween } from "@/src/server/services/review-visibility";
@@ -82,6 +83,7 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
     return (
       <main className="grid h-dvh min-h-0 place-items-center overflow-y-auto bg-surface px-5 py-8 text-foreground">
         <section aria-labelledby="empty-handoff-title" className="w-full max-w-lg rounded-panel border border-border bg-surface p-5">
+          <ForgetKeptHandoff id={handoffId} />
           <h1 className="text-lg font-semibold text-foreground" id="empty-handoff-title">{handoff.name}</h1>
           <p className="mt-2 text-sm leading-6 text-foreground-muted">No versions remain in this handoff. Capture a new Figma snapshot to continue.</p>
           <div className="mt-5"><HandoffSetupForm mode="handoff" input={{ workspaceId, projectId, handoffs: [{ id: handoffId, name: handoff.name }], initialHandoffId: handoffId, latestVersionLabel: null }} /></div>
@@ -206,6 +208,7 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
   });
 
   return (
+    <HandoffKeepAlive id={handoffId} path={routePath}>
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-surface text-foreground">
       <MobileReview backHref="/workspace" handoffName={handoff.name} screens={mobileScreens} versionLabel={version.versionLabel} />
       <NewVersionNotice
@@ -220,6 +223,8 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
       <div className="flex min-h-0 flex-1 flex-col">
       <MentionProvider endpoint={`/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/handoffs/${encodeURIComponent(handoffId)}/mentionable`}>
       <HandoffReviewSurface
+        // A new version starts with a fresh canvas, as a page load did.
+        key={version.id}
         workspaceId={workspaceId}
         projectId={projectId}
         handoffId={handoffId}
@@ -245,5 +250,6 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
       </MentionProvider>
       </div>
     </div>
+    </HandoffKeepAlive>
   );
 }

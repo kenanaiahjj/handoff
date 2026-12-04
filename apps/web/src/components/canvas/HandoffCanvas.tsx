@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type { ReactNode } from "react";
 import { buildOverviewOverlayFromScreens, type CanvasNodeSummary } from "./canvas-node-summary";
 import { useFrameNodeDetails } from "./useFrameNodeDetails";
@@ -277,6 +277,7 @@ export function HandoffCanvas({
     }
   }, [draftKey]);
   const router = useRouter();
+  const [versionSwitching, startVersionSwitch] = useTransition();
   const { confirm: confirmRemoval, dialog: removalDialog } = useConfirm();
   const screens = useMemo(() => frames.filter((frame) => frame.kind === "frame"), [frames]);
   const locationHash = useSyncExternalStore(subscribeToLocationHash, getLocationHash, getServerLocationHash);
@@ -1883,10 +1884,15 @@ export function HandoffCanvas({
             <label className="sr-only" htmlFor="review-version-select">Version</label>
             <span className="relative inline-flex min-w-[5.5rem] shrink items-center max-lg:min-w-[8rem]">
               <select
-                className="h-7 w-full min-w-0 max-w-[260px] appearance-none truncate xl:max-w-[340px] 2xl:max-w-[420px] rounded-[7px] border border-white/[0.08] bg-white/[0.03] bg-[length:12px] bg-[position:right_7px_center] py-0 pl-2 !pr-7 font-mono text-[11px] text-foreground-muted transition-colors hover:border-white/[0.16] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                className="h-7 w-full min-w-0 max-w-[260px] appearance-none truncate aria-busy:animate-pulse aria-busy:opacity-60 xl:max-w-[340px] 2xl:max-w-[420px] rounded-[7px] border border-white/[0.08] bg-white/[0.03] bg-[length:12px] bg-[position:right_7px_center] py-0 pl-2 !pr-7 font-mono text-[11px] text-foreground-muted transition-colors hover:border-white/[0.16] hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                 id="review-version-select"
                 title={metadata.versions.find((version) => version.id === metadata.selectedVersionId)?.versionLabel}
-                onChange={(event) => window.location.assign(versionHref(event.target.value))}
+                // In-app (not a full reload) so the other open tabs stay alive; the canvas remounts per version.
+                aria-busy={versionSwitching || undefined}
+                onChange={(event) => {
+                  const href = versionHref(event.target.value);
+                  startVersionSwitch(() => router.push(href));
+                }}
                 value={metadata.selectedVersionId}
               >
                 {metadata.versions.map((version, index) => (

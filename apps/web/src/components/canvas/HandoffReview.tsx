@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SnapshotDiff } from "@/src/server/services/diff";
 import { HandoffCanvas, type ReviewDockPanels, type ReviewMetadata } from "./HandoffCanvas";
@@ -127,19 +128,21 @@ export function HandoffReview({
     });
   }, [previousVersion, selectedVersionId, versions, writeCompareRouteState]);
 
+  const router = useRouter();
   const closeComparison = useCallback(() => {
     const url = new URL(updateCompareRouteUrl(window.location.href, null));
     const nextVersionId = compareRouteState?.toVersionId ?? selectedVersionId;
     url.searchParams.delete("versionId");
     url.searchParams.set("v", versionSlug(nextVersionId));
     if (nextVersionId !== selectedVersionId) {
-      window.location.assign(url.toString());
+      // In-app, so the other open tabs stay alive.
+      router.push(url.pathname + url.search + url.hash);
       return;
     }
     window.history.replaceState(null, "", url.toString());
     setCompareRouteState(null);
     setComparisonOpen(false);
-  }, [compareRouteState, selectedVersionId, versionSlug]);
+  }, [compareRouteState, router, selectedVersionId, versionSlug]);
 
   const handleCompareRouteStateChange = useCallback((state: CompareRouteState) => {
     writeCompareRouteState(state);

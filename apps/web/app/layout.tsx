@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HandoffKeepAliveHost } from "@/src/components/shell/handoff-keep-alive";
 import localFont from "next/font/local";
 import "./globals.css";
 import { AppSplash } from "@/src/components/shell/AppSplash";
@@ -61,7 +62,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <UpdateNotice />
         <AppBadgeSync />
         <CanvasNavigationOverlay />
-        {children}
+        <HandoffKeepAliveHost>{children}</HandoffKeepAliveHost>
         <Toaster />
         {/* Local testing only: replay the waves and the canvas tour. */}
         {process.env.NODE_ENV === "development" ? <WaveDevBar /> : null}

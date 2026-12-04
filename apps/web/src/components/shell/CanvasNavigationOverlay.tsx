@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CanvasLoadingSkeleton } from "@/src/components/canvas/CanvasLoadingSkeleton";
+import { isKeptHandoffPath } from "./handoff-keep-alive";
 
 const handoffPath = /^\/projects\/[^/]+\/handoffs\/[^/]+\/?$/;
 
@@ -23,6 +24,8 @@ export function CanvasNavigationOverlay() {
       if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
       const url = new URL(link.href, location.href);
       if (url.origin !== location.origin || !handoffPath.test(url.pathname) || url.pathname === location.pathname) return;
+      // A handoff kept open in a tab shows at once: nothing to wait for.
+      if (isKeptHandoffPath(url.pathname)) return;
       setPendingFrom(location.pathname);
     }
     document.addEventListener("click", onClick, true);
