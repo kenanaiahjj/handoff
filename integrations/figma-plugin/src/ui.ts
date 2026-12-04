@@ -46,8 +46,9 @@ import type {
   CaptureProgressMessage,
   CaptureReadyMessage,
   LayerAssetMode,
+  LayerAssetReport,
 } from "./types";
-import { filterCaptureToFrameIds } from "./capture-selection";
+import { withoutDanglingLayerExports, filterCaptureToFrameIds } from "./capture-selection";
 import { isRejectedSvgAssetResponse, makeRasterOnlyFallback } from "./raster-fallback";
 import { frameRenderCrop } from "./render-crop";
 import { availableOverviewBudget } from "./transfer-budget";
@@ -115,6 +116,12 @@ const resultProjectId = document.querySelector<HTMLElement>("#result-project-id"
 const resultHandoffId = document.querySelector<HTMLElement>("#result-handoff-id")!;
 const resultVersionId = document.querySelector<HTMLElement>("#result-version-id")!;
 const replacementReview = document.querySelector<HTMLElement>("#replacement-review")!;
+const uploadCheck = document.querySelector<HTMLElement>("#upload-check")!;
+const uploadCheckScreens = document.querySelector<HTMLElement>("#upload-check-screens")!;
+const uploadCheckIcons = document.querySelector<HTMLElement>("#upload-check-icons")!;
+const uploadCheckWarnings = document.querySelector<HTMLElement>("#upload-check-warnings")!;
+const uploadCheckConfirm = document.querySelector<HTMLButtonElement>("#upload-check-confirm")!;
+const uploadCheckCancel = document.querySelector<HTMLButtonElement>("#upload-check-cancel")!;
 const replacementList = document.querySelector<HTMLElement>("#replacement-list")!;
 const replacementValidation = document.querySelector<HTMLElement>("#replacement-validation")!;
 const confirmReplacementsButton = document.querySelector<HTMLButtonElement>("#confirm-replacements-button")!;
@@ -409,6 +416,7 @@ function updateLayerAssetReport(capture: CaptureReadyMessage) {
     report.sizeSkippedCount ? `${report.sizeSkippedCount} skipped by size limits` : "",
     report.exportFailureCount ? `${report.exportFailureCount} failed` : "",
     report.fallbackCount ? `${report.fallbackCount} used PNG fallback` : "",
+    report.repeatCount ? `${report.repeatCount} repeated icon${report.repeatCount === 1 ? "" : "s"} reuse one export` : "",
   ].filter(Boolean);
   layerAssetReportSummary.textContent = `Layer assets: ${report.exportedCount} exported`;
   layerAssetReportCopy.textContent = capture.payload.frames.length === 0
@@ -1000,6 +1008,77 @@ function uploadSessionKey(snapshotAsset: SnapshotUploadAsset, assets: RenderUplo
   });
 }
 
+/** Unique icon exports against the limit; copies of an icon reuse one export and don't count. */
+function iconExportSummary(report: LayerAssetReport) {
+  const exportCount = Math.max(0, report.candidateCount - report.repeatCount);
+  const nearLimit = exportCount >= report.limit * 0.9;
+  const text = `${exportCount.toLocaleString()} of ${report.limit.toLocaleString()}${report.repeatCount ? ` · ${report.repeatCount.toLocaleString()} repeats reused` : ""}`;
+  return { exportCount, nearLimit, text };
+}
+
+function uploadCheckWarningItems(capture: CaptureReadyMessage) {
+  const items: Array<{ title: string; detail: string }> = [];
+  const fonts = capture.missingFonts;
+  if (fonts?.textLayerCount) {
+    const shown = fonts.fonts.slice(0, 4).join(", ");
+    const more = fonts.fonts.length > 4 ? ` and ${fonts.fonts.length - 4} more` : "";
+    items.push({
+      title: `${fonts.fonts.length || "Some"} font${fonts.fonts.length === 1 ? " is" : "s are"} missing on this computer`,
+      detail: `${shown}${more}. ${fonts.textLayerCount.toLocaleString()} text layer${fonts.textLayerCount === 1 ? "" : "s"} will render with a substitute font, and those screens may show as changed next time. Install the fonts in Figma, then capture again.`,
+    });
+  }
+  const report = capture.layerAssetReport;
+  const icons = iconExportSummary(report);
+  if (report.limitSkippedCount) {
+    items.push({
+      title: `${report.limitSkippedCount.toLocaleString()} icon${report.limitSkippedCount === 1 ? " was" : "s were"} left out`,
+      detail: `This capture is over the ${report.limit.toLocaleString()}-export limit. Capture fewer sections at a time so every icon is exported.`,
+    });
+  } else if (icons.nearLimit) {
+    items.push({
+      title: "Close to the icon export limit",
+      detail: `${icons.text}. A slightly bigger capture will leave icons out; capture fewer sections at a time.`,
+    });
+  }
+  return items;
+}
+
+let uploadCheckDecision: ((upload: boolean) => void) | null = null;
+
+/** Shows what this upload sends and any warnings, and waits for Upload or Cancel. */
+function confirmBeforeUpload(input: { capture: CaptureReadyMessage; changedScreens: number; unchangedScreens: number; signal: AbortSignal }) {
+  const { capture, changedScreens, unchangedScreens } = input;
+  uploadCheckScreens.textContent = unchangedScreens
+    ? `${changedScreens.toLocaleString()} changed or new · ${unchangedScreens.toLocaleString()} unchanged`
+    : `${changedScreens.toLocaleString()} to upload`;
+  uploadCheckIcons.textContent = iconExportSummary(capture.layerAssetReport).text;
+  uploadCheckWarnings.replaceChildren(...uploadCheckWarningItems(capture).map(({ title, detail }) => {
+    const item = document.createElement("li");
+    const heading = document.createElement("strong");
+    const body = document.createElement("small");
+    heading.textContent = title;
+    body.textContent = detail;
+    item.append(heading, body);
+    return item;
+  }));
+  uploadCheckConfirm.textContent = uploadCheckWarnings.childElementCount ? "Upload anyway" : "Upload";
+  uploadCheck.hidden = false;
+  uploadCheck.scrollIntoView({ block: "nearest" });
+  return new Promise<boolean>((resolve) => {
+    const finish = (upload: boolean) => {
+      uploadCheckDecision = null;
+      uploadCheck.hidden = true;
+      input.signal.removeEventListener("abort", onAbort);
+      resolve(upload);
+    };
+    const onAbort = () => finish(false);
+    input.signal.addEventListener("abort", onAbort);
+    uploadCheckDecision = finish;
+  });
+}
+uploadCheckConfirm.addEventListener("click", () => uploadCheckDecision?.(true));
+uploadCheckCancel.addEventListener("click", () => uploadCheckDecision?.(false));
+
 async function finishUpload(frameMatches: FrameReplacementMatch[]) {
   if (!currentCapture || !overviewBytes) return;
   if (discardStalePendingUpload()) {
@@ -1010,6 +1089,7 @@ async function finishUpload(frameMatches: FrameReplacementMatch[]) {
   const pending = pendingUpload;
   const controller = new AbortController();
   activeUploadController = controller;
+  let uploadChecked = false;
   uploadProgress.hidden = false;
   uploadProgress.value = 0;
   cancelUploadButton.hidden = false;
@@ -1100,6 +1180,24 @@ async function finishUpload(frameMatches: FrameReplacementMatch[]) {
       const reused = cachedUpload.reused;
       const changedAssets = assets.filter((asset) => !reused?.objectKeys[asset.assetKey]);
       const unchangedCount = assets.length - changedAssets.length;
+      if (!uploadChecked && currentCapture) {
+        uploadChecked = true;
+        // Pause when asked to review, or when something is worth knowing before it lands.
+        if (previewFirstInput.checked || uploadCheckWarningItems(currentCapture).length) {
+          const changedScreens = pending.renders.filter((render) => !reused?.objectKeys[render.key]).length;
+          setStatus("Check what this upload sends, then upload.");
+          const upload = await confirmBeforeUpload({
+            capture: currentCapture,
+            changedScreens,
+            unchangedScreens: pending.renders.length - changedScreens,
+            signal: controller.signal,
+          });
+          if (!upload) {
+            controller.abort();
+            throw new DOMException("The upload was canceled.", "AbortError");
+          }
+        }
+      }
       setStatus(unchangedCount
         ? changedAssets.length
           ? `Uploading ${changedAssets.length} changed file${changedAssets.length === 1 ? "" : "s"} · ${unchangedCount} already in Handoff…`
@@ -1364,10 +1462,12 @@ async function uploadCapture() {
       width: overviewWidth,
       height: overviewHeight,
     } satisfies SnapshotAsset;
+    const uploadAssets = [overviewDescriptor, ...renderMetadata, ...vectorMetadata, ...layerMetadata];
     const payload: SnapshotPayload = {
       ...currentCapture.payload,
+      frames: withoutDanglingLayerExports(currentCapture.payload.frames, new Set(uploadAssets.map((asset) => asset.key))),
       overviewAssetKey: "overview",
-      assets: [overviewDescriptor, ...renderMetadata, ...vectorMetadata, ...layerMetadata],
+      assets: uploadAssets,
     };
     const parsed = await createSnapshotEnvelope(payload);
     if (!parsed.success) {

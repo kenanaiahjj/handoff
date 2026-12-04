@@ -11,6 +11,7 @@ export function aggregateLayerAssetReport(mode: LayerAssetReport["mode"], frames
     exportFailureCount: summary.exportFailureCount + frame.exportFailureCount,
     sizeSkippedCount: summary.sizeSkippedCount + frame.sizeSkippedCount,
     fallbackCount: summary.fallbackCount + frame.fallbackCount,
+    repeatCount: summary.repeatCount + frame.repeatCount,
   }), {
     eligibleCount: 0,
     modeSkippedCount: 0,
@@ -21,6 +22,7 @@ export function aggregateLayerAssetReport(mode: LayerAssetReport["mode"], frames
     exportFailureCount: 0,
     sizeSkippedCount: 0,
     fallbackCount: 0,
+    repeatCount: 0,
   });
   return { mode, limit, ...total, frames };
 }
@@ -51,7 +53,13 @@ export function filterCaptureToFrameIds(capture: CaptureReadyMessage, includedFr
   const vectorAssetKeys = new Set(frames.flatMap((frame) => frame.vectorAssetKey ? [frame.vectorAssetKey] : []));
   const renders = capture.renders.filter((render) => renderKeys.has(render.key));
   const vectorRenders = capture.vectorRenders.filter((render) => vectorAssetKeys.has(render.key));
-  const layerRenders = capture.layerRenders.filter((render) => includedFrameIds.has(render.sourceFrameId));
+  // Repeated icons point at the copy exported first, which may sit in a screen left out: keep every
+  // layer file a kept screen uses.
+  const usedLayerKeys = new Set(frames.flatMap((frame) => frame.nodes.flatMap((node) => {
+    const key = node.sourcePayload?.layerExportAssetKey;
+    return typeof key === "string" ? [key] : [];
+  })));
+  const layerRenders = capture.layerRenders.filter((render) => includedFrameIds.has(render.sourceFrameId) || usedLayerKeys.has(render.key));
   const frameIds = new Set(frames.map((frame) => frame.sourceFrameId));
   const layerAssetReport = aggregateLayerAssetReport(
     capture.layerAssetReport.mode,
@@ -95,4 +103,23 @@ export function filterCaptureToFrameIds(capture: CaptureReadyMessage, includedFr
     warnings,
     layerAssetReport,
   };
+}
+
+/**
+ * A layer may only point at an exported file that this upload carries. Drops any pointer that would
+ * dangle (a file skipped, filtered out or rejected), so the version never references a missing file.
+ */
+export function withoutDanglingLayerExports<T extends { nodes: Array<{ sourcePayload: Record<string, unknown> }> }>(frames: T[], assetKeys: ReadonlySet<string>): T[] {
+  return frames.map((frame) => {
+    if (!frame.nodes.some((node) => typeof node.sourcePayload?.layerExportAssetKey === "string" && !assetKeys.has(node.sourcePayload.layerExportAssetKey))) return frame;
+    return {
+      ...frame,
+      nodes: frame.nodes.map((node) => {
+        const key = node.sourcePayload?.layerExportAssetKey;
+        if (typeof key !== "string" || assetKeys.has(key)) return node;
+        const { layerExportAssetKey: _key, layerExportContentType: _type, ...sourcePayload } = node.sourcePayload;
+        return { ...node, sourcePayload };
+      }),
+    };
+  });
 }

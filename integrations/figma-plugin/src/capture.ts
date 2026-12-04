@@ -59,6 +59,8 @@ type LayerExportCandidate = {
   name: string;
   sourceNodeId: string;
   priority: number;
+  /** Set for icons that render identically wherever they appear; later copies reuse this one's export. */
+  repeatKey?: string;
 };
 type PageCapture = {
   page: PageNode;
@@ -857,6 +859,39 @@ function contentFingerprint(contentType: string, bytes: Uint8Array) {
   return `${contentType}:${bytes.length}:${(hash >>> 0).toString(16)}`;
 }
 
+/**
+ * The same component instance at the same size, rotation and variable modes, with nothing overridden,
+ * renders identically on every screen: export it once and point the other copies at that file.
+ * Anything else (overrides, detached copies, vectors) is exported on its own.
+ */
+export function iconRepeatKey(node: SceneNode, rect: Rect, mainComponentId: string | undefined) {
+  if (!mainComponentId || nodeProperty(node, "type") !== "INSTANCE") return null;
+  const overrides = nodeProperty(node, "overrides");
+  if (!Array.isArray(overrides) || overrides.length) return null;
+  const rotation = nodeProperty(node, "rotation");
+  const modes = nodeProperty(node, "resolvedVariableModes");
+  let modeKey = "";
+  try { modeKey = modes && typeof modes === "object" ? JSON.stringify(Object.entries(modes).sort()) : ""; }
+  catch { return null; }
+  const size = `${Math.round(rect.width * 100) / 100}x${Math.round(rect.height * 100) / 100}`;
+  return `${mainComponentId}|${size}|${typeof rotation === "number" ? Math.round(rotation * 100) / 100 : 0}|${modeKey}`;
+}
+
+/** The fonts a text layer uses, for the missing-font warning. */
+function textFontNames(node: SceneNode) {
+  const fontName = nodeProperty(node, "fontName");
+  if (fontName && typeof fontName === "object" && typeof (fontName as FontName).family === "string") {
+    const { family, style } = fontName as FontName;
+    return [style ? `${family} ${style}` : family];
+  }
+  try {
+    const length = (node as TextNode).characters.length;
+    return (node as TextNode).getRangeAllFontNames(0, length).map(({ family, style }) => style ? `${family} ${style}` : family);
+  } catch {
+    return [];
+  }
+}
+
 function safeRectOf(node: SceneNode): Rect | null {
   try {
     return rectOf(node);
@@ -1142,6 +1177,11 @@ export async function captureFigmaCanvas(
   const snapshotFrames: SnapshotFrame[] = [];
   const layerCandidates: LayerExportCandidate[] = [];
   let layerCandidateOrder = 0;
+  const repeatOwnerKeys = new Set<string>();
+  const repeatedLayers: Array<{ frameId: string; sourceNodeId: string; repeatKey: string }> = [];
+  const missingFontNames = new Set<string>();
+  const missingFontFrames = new Set<string>();
+  let missingFontLayerCount = 0;
   const layerFrameReports = new Map<string, LayerAssetFrameReport>();
   for (const entry of roots) {
     layerFrameReports.set(entry.root.id, {
@@ -1156,6 +1196,7 @@ export async function captureFigmaCanvas(
       exportFailureCount: 0,
       sizeSkippedCount: 0,
       fallbackCount: 0,
+      repeatCount: 0,
     });
   }
   const lookupCache = createLookupCache();
@@ -1210,6 +1251,11 @@ export async function captureFigmaCanvas(
       const order = layerCandidateOrder++;
       const sourceNodeId = nodeProperty(item.node, "id");
       const name = nodeProperty(item.node, "name");
+      if (nodeProperty(item.node, "type") === "TEXT" && nodeProperty(item.node, "hasMissingFont") === true) {
+        missingFontLayerCount += 1;
+        missingFontFrames.add(entry.root.name || "Untitled frame");
+        for (const font of textFontNames(item.node)) missingFontNames.add(font);
+      }
       if (typeof sourceNodeId === "string" && item.parentId && insideIcon.has(item.parentId)) {
         insideIcon.add(sourceNodeId);
         continue;
@@ -1225,7 +1271,16 @@ export async function captureFigmaCanvas(
         continue;
       }
       frameReport.candidateCount += 1;
+      const repeatKey = iconRepeatKey(item.node, rect, componentsByInstanceId.get(sourceNodeId)?.id) ?? undefined;
+      if (repeatKey && repeatOwnerKeys.has(repeatKey)) {
+        // Another copy of an icon already queued: reuse its export instead of exporting it again.
+        frameReport.repeatCount += 1;
+        repeatedLayers.push({ frameId: entry.root.id, sourceNodeId, repeatKey });
+        continue;
+      }
+      if (repeatKey) repeatOwnerKeys.add(repeatKey);
       retainLayerExportCandidate(layerCandidates, {
+        repeatKey,
         entry,
         item,
         order,
@@ -1381,6 +1436,11 @@ export async function captureFigmaCanvas(
   for (const candidate of selectedLayerCandidates) {
     layerFrameReports.get(candidate.entry.root.id)!.selectedCount += 1;
   }
+  const selectedRepeatKeys = new Set(selectedLayerCandidates.flatMap((candidate) => candidate.repeatKey ? [candidate.repeatKey] : []));
+  for (const repeat of repeatedLayers) {
+    if (selectedRepeatKeys.has(repeat.repeatKey)) layerFrameReports.get(repeat.frameId)!.selectedCount += 1;
+  }
+  const exportByRepeatKey = new Map<string, { key: string; contentType: LayerExportAssetBytes["contentType"] }>();
   for (const frameReport of layerFrameReports.values()) {
     frameReport.limitSkippedCount = frameReport.candidateCount - frameReport.selectedCount;
   }
@@ -1449,6 +1509,7 @@ export async function captureFigmaCanvas(
         if (!repeatNode) { frameReport.exportFailureCount += 1; continue; }
         repeatNode.sourcePayload.layerExportAssetKey = repeat.key;
         repeatNode.sourcePayload.layerExportContentType = repeat.contentType;
+        if (result.candidate.repeatKey) exportByRepeatKey.set(result.candidate.repeatKey, { key: repeat.key, contentType: repeat.contentType });
         frameReport.exportedCount += 1;
         continue;
       }
@@ -1480,6 +1541,7 @@ export async function captureFigmaCanvas(
       snapshotNode.sourcePayload.layerExportContentType = asset.contentType;
       layerRenders.push(asset);
       savedByContent.set(fingerprint, asset);
+      if (result.candidate.repeatKey) exportByRepeatKey.set(result.candidate.repeatKey, { key: asset.key, contentType: asset.contentType });
       layerExportBytes += asset.bytes.byteLength;
       totalRenderBytes += asset.bytes.byteLength;
       frameReport.exportedCount += 1;
@@ -1494,6 +1556,23 @@ export async function captureFigmaCanvas(
     }
   }
 
+  // Point every repeated icon at the file its first copy exported.
+  for (const repeat of repeatedLayers) {
+    if (!selectedRepeatKeys.has(repeat.repeatKey)) continue;
+    const frameReport = layerFrameReports.get(repeat.frameId)!;
+    const exported = exportByRepeatKey.get(repeat.repeatKey);
+    const node = exported
+      ? snapshotFrames.find((item) => item.sourceFrameId === repeat.frameId)?.nodes.find((item) => item.sourceNodeId === repeat.sourceNodeId)
+      : undefined;
+    if (!exported || !node) {
+      frameReport.sizeSkippedCount += 1;
+      continue;
+    }
+    node.sourcePayload.layerExportAssetKey = exported.key;
+    node.sourcePayload.layerExportContentType = exported.contentType;
+    frameReport.exportedCount += 1;
+  }
+
   const layerAssetReport = aggregateLayerAssetReport(layerAssetMode, [...layerFrameReports.values()], maxLayerExportCount);
   sourceMetadata.layerExportAssetCount = layerRenders.length;
   sourceMetadata.layerExportSkippedCount = layerAssetReport.limitSkippedCount + layerAssetReport.exportFailureCount + layerAssetReport.sizeSkippedCount;
@@ -1505,5 +1584,10 @@ export async function captureFigmaCanvas(
   const finalPayloadBytes = jsonByteLength(payload);
   if (finalPayloadBytes > maxStructuredPayloadBytes) throw structuredPayloadLimitError(finalPayloadBytes);
   const excludedSectionCounts = [...excludedSectionFrameCounts].map(([name, frameCount]) => ({ name, frameCount }));
-  return { payload, renders: frameRenders, vectorRenders, layerRenders, layerAssetReport, excludedSectionCounts, warnings };
+  const missingFonts = {
+    fonts: [...missingFontNames].sort((left, right) => left.localeCompare(right)),
+    textLayerCount: missingFontLayerCount,
+    frameNames: [...missingFontFrames],
+  };
+  return { payload, renders: frameRenders, vectorRenders, layerRenders, layerAssetReport, excludedSectionCounts, warnings, missingFonts };
 }

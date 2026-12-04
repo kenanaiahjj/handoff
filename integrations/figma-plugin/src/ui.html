@@ -164,6 +164,14 @@
       #replacement-validation, #page-choice-validation { color: var(--warning); font-size: 12px; }
       #replacement-validation:empty, #page-choice-validation:empty { display: none; }
       .replacement-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+      .upload-check-rows { display: grid; gap: 4px; margin: 0; font-size: 12px; }
+      .upload-check-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+      .upload-check-row dt { color: var(--foreground-subtle); }
+      .upload-check-row dd { margin: 0; min-width: 0; color: var(--foreground); font-variant-numeric: tabular-nums; }
+      .upload-check-warnings { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--warning); }
+      .upload-check-warnings:empty { display: none; }
+      .upload-check-warnings li { display: grid; gap: 2px; }
+      .upload-check-warnings small { color: var(--foreground-muted); font-size: 11.5px; }
       .replacement-actions button { flex: 1 1 160px; }
       .page-choice-options { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
       .page-choice-option { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid transparent; border-radius: var(--radius-surface); background: var(--surface-inset); cursor: pointer; }
@@ -428,6 +436,19 @@
         <div class="replacement-actions">
           <button id="confirm-replacements-button" class="primary" type="button" disabled>Confirm matches and upload</button>
           <button id="skip-replacements-button" class="secondary" type="button">Upload without matches</button>
+        </div>
+      </section>
+
+      <section id="upload-check" class="card" aria-labelledby="upload-check-title" hidden>
+        <div class="card-head"><h2 id="upload-check-title" class="card-title">Before you upload</h2></div>
+        <dl class="upload-check-rows">
+          <div class="upload-check-row"><dt>Screens</dt><dd id="upload-check-screens">—</dd></div>
+          <div class="upload-check-row"><dt>Icon exports</dt><dd id="upload-check-icons">—</dd></div>
+        </dl>
+        <ul id="upload-check-warnings" class="upload-check-warnings"></ul>
+        <div class="replacement-actions">
+          <button id="upload-check-confirm" class="primary" type="button">Upload</button>
+          <button id="upload-check-cancel" class="secondary" type="button">Cancel</button>
         </div>
       </section>
 

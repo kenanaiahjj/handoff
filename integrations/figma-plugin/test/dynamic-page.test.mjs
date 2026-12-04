@@ -1307,3 +1307,54 @@ test("marks mixed text-run metrics as mixed instead of using one node-level valu
   assert.equal(typography.lineHeight.value, null);
   assert.equal(typography.letterSpacing.value, null);
 });
+
+function iconInstance(fixture, id, x, { overrides = [], componentId = "icon-check", onExport } = {}) {
+  const instance = {
+    id, type: "INSTANCE", name: "Check icon", visible: true, overrides, rotation: 0,
+    absoluteBoundingBox: { x, y: 20, width: 18, height: 18 }, fills: [], strokes: [], parent: fixture.frame,
+    async getMainComponentAsync() { return { id: componentId, name: "Check icon" }; },
+    async exportAsync() {
+      onExport?.(id);
+      return '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><path d="M2 9l5 5 9-9" /></svg>';
+    },
+  };
+  instance.children = [{ id: `${id}-vector`, type: "VECTOR", name: "Vector", visible: true, absoluteBoundingBox: { x, y: 20, width: 18, height: 18 }, fills: [], strokes: [], children: [], parent: instance }];
+  return instance;
+}
+
+test("exports a repeated icon instance once and points every unmodified copy at that export", async () => {
+  const fixture = installCaptureFixture();
+  const exported = [];
+  fixture.frame.children = [
+    iconInstance(fixture, "icon-a", 0, { onExport: (id) => exported.push(id) }),
+    iconInstance(fixture, "icon-b", 20, { onExport: (id) => exported.push(id) }),
+    iconInstance(fixture, "icon-c", 40, { onExport: (id) => exported.push(id) }),
+    // An overridden copy (recolored, say) can look different, so it is exported on its own.
+    iconInstance(fixture, "icon-d", 60, { overrides: [{ id: "icon-d", overriddenFields: ["fills"] }], onExport: (id) => exported.push(id) }),
+  ];
+
+  const result = await captureFigmaCanvas("selected", () => {});
+  const nodes = result.payload.frames[0].nodes;
+  const keyOf = (id) => nodes.find((node) => node.sourceNodeId === id).sourcePayload.layerExportAssetKey;
+
+  assert.deepEqual(exported.sort(), ["icon-a", "icon-d"]);
+  assert.equal(result.layerAssetReport.repeatCount, 2);
+  assert.equal(result.layerAssetReport.exportedCount, 4);
+  assert.equal(result.layerAssetReport.limitSkippedCount, 0);
+  assert.ok(keyOf("icon-a"));
+  assert.equal(keyOf("icon-b"), keyOf("icon-a"));
+  assert.equal(keyOf("icon-c"), keyOf("icon-a"));
+  assert.ok(result.layerRenders.some((render) => render.key === keyOf("icon-a")));
+});
+
+test("reports fonts missing on this computer with the text layers that use them", async () => {
+  const fixture = installCaptureFixture();
+  fixture.frame.children = [
+    { id: "title", type: "TEXT", name: "Title", visible: true, characters: "Store", hasMissingFont: true, fontName: { family: "Satoshi", style: "Bold" }, absoluteBoundingBox: { x: 0, y: 0, width: 50, height: 20 }, fills: [], strokes: [], children: [], parent: fixture.frame },
+    { id: "body", type: "TEXT", name: "Body", visible: true, characters: "Coins", hasMissingFont: false, fontName: { family: "Inter", style: "Regular" }, absoluteBoundingBox: { x: 0, y: 30, width: 50, height: 20 }, fills: [], strokes: [], children: [], parent: fixture.frame },
+  ];
+
+  const result = await captureFigmaCanvas("selected", () => {});
+
+  assert.deepEqual(result.missingFonts, { fonts: ["Satoshi Bold"], textLayerCount: 1, frameNames: ["Paywall Membership"] });
+});

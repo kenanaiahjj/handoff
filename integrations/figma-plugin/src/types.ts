@@ -38,6 +38,8 @@ export interface LayerAssetFrameReport {
   exportFailureCount: number;
   sizeSkippedCount: number;
   fallbackCount: number;
+  /** Copies of an icon that reuse another copy's export instead of being exported again. */
+  repeatCount: number;
 }
 
 export interface LayerAssetReport extends Omit<LayerAssetFrameReport, "sourceFrameId" | "frameName"> {
@@ -64,6 +66,8 @@ export interface CaptureReadyMessage {
   layerAssetReport: LayerAssetReport;
   /** Optional Figma lookups that could not be read without blocking the frame capture. */
   warnings: string[];
+  /** Fonts missing on this computer: text in those layers renders with a substitute font. */
+  missingFonts: MissingFontReport;
   scope: "selected" | "page" | "file";
   /** Whether the capture included all current-page roots in selected merge mode. */
   captureAllTopLevel: boolean;
@@ -81,4 +85,10 @@ export interface CaptureProgressMessage {
 export interface CaptureErrorMessage {
   type: "capture-error";
   message: string;
+}
+
+export interface MissingFontReport {
+  fonts: string[];
+  textLayerCount: number;
+  frameNames: string[];
 }

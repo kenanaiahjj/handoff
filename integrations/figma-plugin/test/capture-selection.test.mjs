@@ -102,3 +102,44 @@ test("filters a capture by frame ID and recomputes its included export report", 
   assert.equal(empty.layerAssetReport.eligibleCount, 0);
   assert.equal(empty.payload.sourceMetadata.vectorSourcePreserved, false);
 });
+
+test("leaving out the screen that exported a repeated icon keeps that icon's file for the screens still using it", () => {
+  const frameReport = (sourceFrameId) => ({ sourceFrameId, frameName: sourceFrameId, eligibleCount: 1, modeSkippedCount: 0, candidateCount: 1, limitSkippedCount: 0, selectedCount: 1, exportedCount: 1, exportFailureCount: 0, sizeSkippedCount: 0, fallbackCount: 0, repeatCount: 0 });
+  const capture = {
+    type: "capture-ready",
+    scope: "page",
+    captureAllTopLevel: false,
+    excludedTopLevelSections: [],
+    excludedSectionCounts: [],
+    payload: {
+      frames: [
+        { sourceFrameId: "frame-a", renderAssetKey: "render-a", nodes: [{ sourceNodeId: "icon-a", sourcePayload: { layerExportAssetKey: "layer-check" } }] },
+        { sourceFrameId: "frame-b", renderAssetKey: "render-b", nodes: [{ sourceNodeId: "icon-b", sourcePayload: { layerExportAssetKey: "layer-check" } }] },
+      ],
+      sourceMetadata: { captureWarnings: [] },
+    },
+    renders: [{ key: "render-a" }, { key: "render-b" }],
+    vectorRenders: [],
+    layerRenders: [{ key: "layer-check", sourceFrameId: "frame-a" }, { key: "layer-other", sourceFrameId: "frame-a" }],
+    warnings: [],
+    missingFonts: { fonts: [], textLayerCount: 0, frameNames: [] },
+    layerAssetReport: { mode: "recommended", limit: 8000, eligibleCount: 2, modeSkippedCount: 0, candidateCount: 2, limitSkippedCount: 0, selectedCount: 2, exportedCount: 2, exportFailureCount: 0, sizeSkippedCount: 0, fallbackCount: 0, repeatCount: 0, frames: [frameReport("frame-a"), frameReport("frame-b")] },
+  };
+
+  const filtered = filterCaptureToFrameIds(capture, new Set(["frame-b"]));
+
+  assert.deepEqual(filtered.layerRenders.map((render) => render.key), ["layer-check"]);
+});
+
+test("drops a layer's pointer to an exported file that the upload does not carry", async () => {
+  const { withoutDanglingLayerExports } = await import("../src/capture-selection.ts");
+  const frames = [{ sourceFrameId: "a", nodes: [
+    { sourceNodeId: "kept", sourcePayload: { layerExportAssetKey: "layer-1", layerExportContentType: "image/svg+xml" } },
+    { sourceNodeId: "dangling", sourcePayload: { layerExportAssetKey: "layer-gone", layerExportContentType: "image/svg+xml", name: "x" } },
+  ] }];
+
+  const [frame] = withoutDanglingLayerExports(frames, new Set(["layer-1"]));
+
+  assert.equal(frame.nodes[0].sourcePayload.layerExportAssetKey, "layer-1");
+  assert.deepEqual(frame.nodes[1].sourcePayload, { name: "x" });
+});
