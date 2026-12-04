@@ -227,11 +227,17 @@ async function screenFingerprints(versionId: string) {
 }
 
 /**
- * Screens compare by their design fingerprint when both were built by the same formula: it covers
- * changes that don't show in pixels (a token swap of the same color) and ignores capture drift (font
- * availability, export details). Otherwise, or without design data, they compare by their image.
+ * Whether a screen counts as unchanged in the timeline, Slack and home counts. A screen counts as
+ * changed only when it looks different AND its design data changed:
+ * - A byte-identical render means it looks the same, even if its layer data drifted (an older
+ *   fingerprint formula, font availability, half-pixel rounding). Edits that don't show in pixels
+ *   still appear, layer by layer, in the Changes view, which doesn't use this.
+ * - Otherwise the design fingerprint decides when both were built by the same formula, so a render
+ *   that differs only by capture noise isn't counted.
+ * - Otherwise (no comparable design data) the image decides.
  */
 export function sameScreen(before: ScreenFingerprint, after: ScreenFingerprint) {
+  if (before.image && before.image === after.image) return true;
   if (before.design && after.design && before.designVersion === after.designVersion) return before.design === after.design;
   return (before.image ?? "") === (after.image ?? "");
 }

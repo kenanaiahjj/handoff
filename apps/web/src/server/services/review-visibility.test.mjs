@@ -50,16 +50,22 @@ test("an asset key with a very long frame number does not break the reviewer hom
   }
 });
 
-test("screens compare by design fingerprint when both use the same formula, otherwise by image", () => {
+test("a screen counts as changed only when its render and its design both changed", () => {
   // Same design, re-rendered image (a substitute font, say): still the same screen.
   assert.equal(sameScreen(
     { design: "same", designVersion: "4", image: "sha-a" },
     { design: "same", designVersion: "4", image: "sha-b" },
   ), true);
-  // A change that doesn't show in pixels (a token swap of the same color) is still a change.
+  // An identical render counts as the same screen, even when old-formula fingerprints drifted
+  // (the Changes view still lists layer edits that don't show in pixels).
+  assert.equal(sameScreen(
+    { design: "old", designVersion: "3", image: "sha-a" },
+    { design: "new", designVersion: "3", image: "sha-a" },
+  ), true);
+  // A different render with a changed design is a change.
   assert.equal(sameScreen(
     { design: "old", designVersion: "4", image: "sha-a" },
-    { design: "new", designVersion: "4", image: "sha-a" },
+    { design: "new", designVersion: "4", image: "sha-b" },
   ), false);
   // Fingerprints built by different formulas can't be compared, so the image decides.
   assert.equal(sameScreen(
