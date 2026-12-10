@@ -1038,6 +1038,9 @@ export function HandoffCanvas({
         setPendingAnnotationPoint(null);
         setPendingPoint(null);
         setCommentThreadOpen(false);
+        // C also brings up the Comments list on the right, opening that panel if it was hidden.
+        setPanelMode("comments");
+        setDetailsOpen(true);
         setCommentMode((current) => !current);
         return;
       }
@@ -2396,6 +2399,7 @@ export function HandoffCanvas({
                   setPendingPoint(null);
                   setCommentThreadOpen(false);
                   setPanelMode("comments");
+                  setDetailsOpen(true);
                   setCommentMode((current) => !current);
                 }}
                 title="Comment: click the canvas to place one (C)"
