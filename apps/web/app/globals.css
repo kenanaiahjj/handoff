@@ -3210,26 +3210,76 @@ button.sidebar-tree-toggle:hover { color: #fff; }
   box-shadow:
     0 0 0 1px rgb(255 255 255 / 0.1),
     0 1px 0 rgb(255 255 255 / 0.05) inset,
-    0 28px 60px -26px color-mix(in oklab, var(--front-b) 65%, transparent);
+    0 28px 60px -26px color-mix(in oklab, var(--mesh-2) 60%, transparent);
 }
 .project-tile-inner { position: relative; height: 100%; overflow: hidden; border-radius: 20px; }
+/* The colour band: a smooth mesh of the project's colour and its neighbouring hues, like Vercel's
+   gradients. The palette is worked out from the project colour; browsers without relative colours
+   keep the plain two-tone version. */
+.project-tile {
+  --mesh-1: var(--front-b);
+  --mesh-2: var(--front-a);
+  --mesh-3: var(--back-a);
+  --mesh-4: var(--front-b);
+  --mesh-light: var(--front-a);
+  --mesh-deep: var(--back-b);
+}
+@supports (color: oklch(from red l c h)) {
+  .project-tile {
+    /* Stays close to the project's own hue and saturation, so neighbouring colours stay distinct. */
+    --mesh-1: oklch(from var(--front-b) 0.5 calc(c * 1.05) calc(h - 16));
+    --mesh-2: oklch(from var(--front-b) 0.66 calc(c * 1.1) h);
+    --mesh-3: oklch(from var(--front-b) 0.8 calc(c * 0.8) calc(h + 18));
+    --mesh-4: oklch(from var(--front-b) 0.42 calc(c * 1.15) calc(h + 34));
+    --mesh-light: oklch(from var(--front-b) 0.95 calc(c * 0.25) calc(h + 10));
+    --mesh-deep: oklch(from var(--front-b) 0.18 calc(c * 0.35) calc(h - 10));
+  }
+  /* Grey projects: Vercel's monochrome, ice-white light over graphite. */
+  .project-tile[data-theme="graphite"] {
+    --mesh-1: oklch(0.42 0.01 260);
+    --mesh-2: oklch(0.62 0.012 250);
+    --mesh-3: oklch(0.78 0.02 230);
+    --mesh-4: oklch(0.32 0.012 270);
+    --mesh-light: oklch(0.96 0.01 240);
+    --mesh-deep: oklch(0.16 0.005 260);
+  }
+}
 .project-tile-band {
   position: absolute;
   inset: 0 0 50% 0;
   overflow: hidden;
   background:
-    radial-gradient(70% 90% at 18% 70%, color-mix(in oklab, var(--front-b) 95%, white 6%), transparent 70%),
-    radial-gradient(60% 80% at 82% 10%, color-mix(in oklab, var(--front-a) 80%, var(--front-b)), transparent 72%),
-    linear-gradient(115deg, color-mix(in oklab, var(--back-b) 80%, black) 0%, var(--back-a) 38%, color-mix(in oklab, var(--front-b) 85%, black) 70%, color-mix(in oklab, var(--back-b) 70%, black) 100%);
+    linear-gradient(125deg, var(--mesh-deep) 0%, color-mix(in oklab, var(--mesh-1) 70%, var(--mesh-deep)) 30%, var(--mesh-2) 62%, var(--mesh-3) 100%);
 }
-/* Grey projects: a cool brushed-silver light instead of grey blobs. */
-.project-tile[data-theme="graphite"] .project-tile-band {
+/* The mesh: large soft fields of each hue, blurred together so no edge or blob shows. */
+.project-tile-glow {
+  position: absolute;
+  inset: -35%;
   background:
-    radial-gradient(80% 120% at 85% 0%, rgb(232 236 244 / 0.42), transparent 60%),
-    radial-gradient(70% 90% at 10% 100%, rgb(120 128 145 / 0.35), transparent 70%),
-    linear-gradient(120deg, #26272b 0%, #3a3c42 45%, #2a2b30 70%, #1d1e21 100%);
+    radial-gradient(42% 52% at 22% 58%, var(--mesh-1), transparent 70%),
+    radial-gradient(38% 46% at 58% 34%, var(--mesh-2), transparent 70%),
+    radial-gradient(34% 40% at 82% 62%, var(--mesh-3), transparent 72%),
+    radial-gradient(30% 36% at 48% 78%, var(--mesh-4), transparent 72%);
+  filter: blur(26px) saturate(1.15);
 }
-.project-tile[data-theme="graphite"] .project-tile-glow { opacity: 0.45; }
+/* A second field that drifts the other way on hover: a bright bloom and a deep pocket. */
+.project-tile-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(38% 30% at 74% 18%, color-mix(in oklab, var(--mesh-light) 55%, transparent), transparent 72%),
+    radial-gradient(26% 30% at 12% 22%, color-mix(in oklab, var(--mesh-deep) 80%, transparent), transparent 70%);
+}
+/* Light falls from the top right and the band darkens towards the folder, so the tab reads. */
+.project-tile-streak {
+  position: absolute;
+  inset: -40% -10%;
+  background:
+    linear-gradient(104deg, transparent 36%, rgb(255 255 255 / 0.16) 46%, transparent 58%),
+    linear-gradient(180deg, transparent 55%, color-mix(in oklab, var(--mesh-deep) 45%, transparent) 100%);
+  filter: blur(8px);
+}
 /* Fine grain over the colour, like printed stock. */
 .project-tile-band::after {
   content: "";
@@ -3238,34 +3288,8 @@ button.sidebar-tree-toggle:hover { color: #fff; }
   background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%22160%22%3E%3Cfilter id=%22n%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%22.9%22 numOctaves=%222%22 stitchTiles=%22stitch%22/%3E%3CfeColorMatrix values=%220 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0%22/%3E%3C/filter%3E%3Crect width=%22100%25%22 height=%22100%25%22 filter=%22url%28%23n%29%22/%3E%3C/svg%3E");
   background-size: 160px 160px;
   mix-blend-mode: overlay;
-  opacity: 0.22;
+  opacity: 0.3;
   pointer-events: none;
-}
-/* Soft blooms of light, like a long exposure. */
-.project-tile-glow {
-  position: absolute;
-  inset: -30%;
-  background:
-    radial-gradient(14% 22% at 34% 46%, rgb(255 255 255 / 0.7), transparent 70%),
-    radial-gradient(26% 20% at 58% 30%, color-mix(in oklab, var(--front-a) 90%, white 40%), transparent 70%),
-    radial-gradient(30% 22% at 12% 22%, color-mix(in oklab, var(--front-a) 70%, transparent), transparent 70%);
-  filter: blur(12px) saturate(1.4);
-}
-/* A second layer of light that drifts the other way on hover, so the mesh shifts rather than slides. */
-.project-tile-glow::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(10% 14% at 64% 52%, rgb(255 255 255 / 0.45), transparent 70%),
-    radial-gradient(22% 30% at 76% 58%, color-mix(in oklab, var(--front-b) 70%, white 20%), transparent 72%);
-}
-.project-tile-streak {
-  position: absolute;
-  inset: -40% -10%;
-  background: linear-gradient(104deg, transparent 34%, rgb(255 255 255 / 0.22) 44%, rgb(255 255 255 / 0.05) 50%, transparent 58%);
-  filter: blur(10px);
-  mix-blend-mode: soft-light;
 }
 .project-tile-logo { position: absolute; top: 12px; right: 12px; z-index: 1; display: flex; align-items: center; gap: 8px; }
 .project-tile-badge > * { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); background-color: rgb(16 14 10 / 0.6); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); }
