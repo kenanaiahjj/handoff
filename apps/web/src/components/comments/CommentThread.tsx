@@ -368,13 +368,19 @@ export function CommentMessage({ comment, size = "root" }: { comment: HandoffCom
   );
 }
 
+/**
+ * Words, not an icon: "Resolve" on an open thread. A resolved one reads "Resolved" and turns into
+ * "Reopen" under the pointer or keyboard focus, so it says what clicking will do.
+ */
 function ResolveButton({ resolved, onToggle }: { resolved: boolean; onToggle: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
+  const check = <svg aria-hidden="true" className="size-3" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" /></svg>;
   return (
     <button
       aria-label={resolved ? "Reopen thread" : "Resolve thread"}
-      aria-pressed={resolved}
-      className={"grid size-7 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-50 " + (resolved ? "bg-success/20 text-success hover:bg-success/30" : "text-foreground-subtle hover:bg-white/[0.08] hover:text-foreground")}
+      className={"group/resolve inline-grid h-7 shrink-0 place-items-center rounded-full px-2.5 text-[11.5px] font-medium transition-colors disabled:opacity-50 " + (resolved
+        ? "bg-success/15 text-success hover:bg-white/[0.08] hover:text-foreground focus-visible:bg-white/[0.08] focus-visible:text-foreground"
+        : "text-foreground-muted ring-1 ring-inset ring-white/[0.1] hover:bg-white/[0.08] hover:text-foreground")}
       disabled={busy}
       onClick={async (event) => {
         event.stopPropagation();
@@ -387,10 +393,15 @@ function ResolveButton({ resolved, onToggle }: { resolved: boolean; onToggle: ()
           setBusy(false);
         }
       }}
-      title={resolved ? "Reopen" : "Resolve"}
       type="button"
     >
-      <svg aria-hidden="true" className="size-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" /><path d="m5.5 8.2 1.8 1.8 3.2-3.6" /></svg>
+      {busy ? "Saving…" : resolved ? (
+        // Both labels share one grid cell, so the button keeps its width when the word swaps.
+        <>
+          <span className="col-start-1 row-start-1 inline-flex items-center gap-1 group-hover/resolve:invisible group-focus-visible/resolve:invisible">{check}Resolved</span>
+          <span className="invisible col-start-1 row-start-1 group-hover/resolve:visible group-focus-visible/resolve:visible">Reopen</span>
+        </>
+      ) : "Resolve"}
     </button>
   );
 }
@@ -429,15 +440,11 @@ function ThreadCard({
       data-resolved={comment.resolvedAt ? "" : undefined}
     >
       <article aria-label={`Comment ${index + 1} by ${comment.authorName}`}>
-        <div className="flex items-start gap-2">
-          {/* Not a <button>: it holds image buttons. The location link below selects the thread by keyboard. */}
-          <div className="min-w-0 flex-1 cursor-pointer" onClick={onSelect}>
-            <CommentMessage comment={comment} />
-          </div>
-          <span className="flex shrink-0 items-center gap-0.5">
-            {canResolve ? <ResolveButton onToggle={onResolve} resolved={Boolean(comment.resolvedAt)} /> : null}
-          </span>
+        {/* Not a <button>: it holds image buttons. The location link below selects the thread by keyboard. */}
+        <div className="min-w-0 cursor-pointer" onClick={onSelect}>
+          <CommentMessage comment={comment} />
         </div>
+        {/* Where it is on the left; Resolve on the right, off the author line so names aren't cut short. */}
         <div className="ml-[38px] mt-2 flex max-w-[calc(100%-38px)] items-center gap-1.5 text-[11px] text-foreground-subtle">
           {comment.screenGone ? (
             <span className="truncate" title="This screen isn't in this version">{comment.screenName || "Screen"} · not in this version</span>
@@ -452,6 +459,7 @@ function ThreadCard({
               from v{comment.carriedFromVersionLabel.split(" · ")[0].replace(/^v/i, "")}
             </span>
           ) : null}
+          {canResolve ? <span className="ml-auto shrink-0 pl-2"><ResolveButton onToggle={onResolve} resolved={Boolean(comment.resolvedAt)} /></span> : null}
         </div>
 
         {replies.length || canWrite ? (
