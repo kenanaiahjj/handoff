@@ -15,6 +15,7 @@ import {
   assertReusableAssetReferences,
   deleteHandoffVersionInDatabase,
 } from "../services/handoff-lifecycle";
+import { CompareBaseError, recordFixVersion, resolveFixBase } from "../services/version-compare-base";
 import {
   resolveFrameReplacementMatches,
   type ConfirmedFrameReplacement,
@@ -72,6 +73,12 @@ export type CreateHandoffVersionInput = {
     baselineVersionId: string;
     matches: Array<{ beforeFrameId: string; afterFrameId: string }>;
   };
+  /**
+   * "Fixes a mistake in the current version": the new version compares against whatever the current
+   * latest version compares against (or the one before it), and takes over the review link when the
+   * published version is one it skips.
+   */
+  fixesCurrentVersion?: boolean;
 };
 
 export class HandoffVersionConflictError extends Error {
@@ -249,6 +256,12 @@ export async function createHandoffVersion(input: CreateHandoffVersionInput) {
         }
       }
 
+      let fixBase: { baseVersionId: string } | null = null;
+      if (input.fixesCurrentVersion) {
+        if (!input.handoffId) throw new CompareBaseError("A new handoff has no version to fix yet.");
+        fixBase = await resolveFixBase(database, { workspaceId: input.workspaceId, handoffId: input.handoffId });
+      }
+
       if (input.reuseAssetsFromVersionId) {
         (await assertReusableAssetReferences(database, {
           workspaceId: input.workspaceId,
@@ -384,6 +397,17 @@ export async function createHandoffVersion(input: CreateHandoffVersionInput) {
             now,
           );
         }
+      }
+
+      if (fixBase) {
+        await recordFixVersion(database, {
+          workspaceId: input.workspaceId,
+          handoffId: newHandoffId,
+          versionId,
+          baseVersionId: fixBase.baseVersionId,
+          userId: input.createdBy,
+          now,
+        });
       }
 
       if (input.consumeCaptureSessionId && captureUploadsCount !== null) {

@@ -6,6 +6,7 @@ import type { SnapshotNode } from "@asbir/snapshot-contract";
 import { codexMcpConfiguration, genericMcpConfiguration, workspaceMcpEndpoint } from "../integrations/mcp-configuration";
 import type { CanvasFrameOption } from "./FrameNavigator";
 import type { VersionOption } from "./VersionCompare";
+import { compareFromVersion } from "@/src/lib/compare-base";
 
 type LinkedTask = {
   id: string;
@@ -132,8 +133,7 @@ export function AgentHandoffPanel({ input }: {
     if (frameId) ensureFrameNodes(frameId);
   }, [ensureFrameNodes, frameId]);
   const selectedNode = detailedNodes?.find((node) => node.sourceNodeId === nodeId) ?? null;
-  const versionIndex = input.versions.findIndex((version) => version.id === input.versionId);
-  const baseline = versionIndex >= 0 ? input.versions[versionIndex + 1] ?? null : null;
+  const baseline = compareFromVersion(input.versions, input.versionId);
   const matchingTasks = tasks.filter((task) => task.versionId === input.versionId);
   const selectedTask = matchingTasks.find((task) => task.id === taskId) ?? null;
   const selectedTaskLinks = selectedTask

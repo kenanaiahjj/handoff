@@ -29,6 +29,7 @@ import { parseCompareRouteState, type CompareRouteState } from "@/src/components
 import { ChangelogPanel } from "@/src/components/canvas/ChangelogPanel";
 import { NewVersionNotice } from "@/src/components/canvas/NewVersionNotice";
 import { markHandoffSeen, markHandoffVisited, visibleHandoffIds } from "@/src/server/services/review-visibility";
+import { compareFromVersion } from "@/src/lib/compare-base";
 
 /**
  * Large captures (250 MB of JSON) take tens of seconds to verify, merge and store. 300 s is the
@@ -161,14 +162,14 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
                 currentId={selectedVersion.id}
                 publishedVersionId={handoff.publishedVersionId}
                 versionHref={versionHref}
-                versions={versions.map(({ id, versionLabel, releaseNote, createdAt, createdBy }) => ({ id, versionLabel, releaseNote, createdAt: String(createdAt), createdBy }))}
+                versions={versions.map(({ id, versionLabel, releaseNote, createdAt, createdBy, compareBaseVersionId }) => ({ id, versionLabel, releaseNote, createdAt: String(createdAt), createdBy, compareBaseVersionId: compareBaseVersionId ?? null }))}
               />
             </Suspense>
           }
         />
         <ChangelogPanel
           endpoint={`/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/handoffs/${encodeURIComponent(handoffId)}/changelog`}
-          versions={versions.map(({ id, versionLabel, createdAt }) => ({ id, versionLabel, createdAt: String(createdAt) }))}
+          versions={versions.map(({ id, versionLabel, createdAt, compareBaseVersionId }) => ({ id, versionLabel, createdAt: String(createdAt), compareBaseVersionId: compareBaseVersionId ?? null }))}
           selectedVersionId={selectedVersion.id}
           versionHrefPrefix={routePath}
           mcp={{ projectId, handoffId, handoffName: handoff.name, integrationsHref: `/integrations` }}
@@ -182,8 +183,7 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
 
   // Phone swipe view: each screen's render, flagged when new or changed since the previous version.
   const assetsByKey = new Map(version.assets.map((asset) => [asset.assetKey, asset] as const));
-  const selectedIndex = versions.findIndex((entry) => entry.id === version.id);
-  const previousVersionId = selectedIndex >= 0 ? versions[selectedIndex + 1]?.id : undefined;
+  const previousVersionId = compareFromVersion(versions, version.id)?.id;
   const [, changedIds] = await Promise.all([
     markSeen(),
     previousVersionId

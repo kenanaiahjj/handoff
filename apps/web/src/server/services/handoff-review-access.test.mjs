@@ -55,6 +55,7 @@ await pool.query(`
     created_by_user_id TEXT NOT NULL,
     created_at TEXT NOT NULL
   );
+  CREATE TABLE handoff_version_compare_base (version_id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, base_version_id TEXT NOT NULL, set_by_user_id TEXT, set_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS handoff_version_snapshot (version_id TEXT PRIMARY KEY, encoding TEXT NOT NULL, compressed BYTEA NOT NULL, raw_bytes INTEGER NOT NULL, frame_index TEXT NOT NULL);
   CREATE TABLE handoff_asset (
     id TEXT PRIMARY KEY,

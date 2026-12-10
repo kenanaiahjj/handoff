@@ -18,6 +18,7 @@ import {
   separateSupplementalChanges,
   sourceIdentityNotice,
 } from "./compare-presentation";
+import { compareFromVersion } from "@/src/lib/compare-base";
 import { PixelDiffView } from "./PixelDiffView";
 import { fitView, ZoomControls, ZoomPane, type ZoomView } from "./SyncedZoom";
 import {
@@ -34,6 +35,8 @@ export type VersionOption = {
   versionLabel: string;
   releaseNote: string | null;
   createdAt: string;
+  /** Set on a "fixes a mistake" version: the older version it is compared against by default. */
+  compareBaseVersionId?: string | null;
 };
 
 type Preview = {
@@ -100,7 +103,8 @@ function defaultComparedVersions(versions: VersionOption[], selectedVersionId: s
   if (selectedIndex === 0) {
     return { fromVersionId: chronological[0].id, toVersionId: chronological[1].id };
   }
-  return { fromVersionId: chronological[selectedIndex - 1].id, toVersionId: chronological[selectedIndex].id };
+  const from = compareFromVersion([...chronological].reverse(), selectedVersionId) ?? chronological[selectedIndex - 1];
+  return { fromVersionId: from.id, toVersionId: chronological[selectedIndex].id };
 }
 
 function versionLabel(versions: VersionOption[], id: string) {

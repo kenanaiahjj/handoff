@@ -154,9 +154,12 @@ export function DeleteHandoffButton({ endpoint, handoffName, returnHref }: {
   );
 }
 
-type VersionRow = { id: string; versionLabel: string; createdAt: string };
+type VersionRow = { id: string; versionLabel: string; createdAt: string; compareBaseVersionId?: string | null };
 
-/** Lists a handoff's versions with a Delete on each. Opened from the handoff card's "…" menu. */
+/**
+ * Lists a handoff's versions with a Delete on each, and "Compare with" for versions that have more than
+ * one older version (to skip a version that had a mistake). Opened from the handoff card's "…" menu.
+ */
 function ManageVersionsDialog({ endpoint, handoffName, open, onOpenChange }: {
   endpoint: string;
   handoffName: string;
@@ -189,6 +192,28 @@ function ManageVersionsDialog({ endpoint, handoffName, open, onOpenChange }: {
       .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : "Could not load versions."); });
     return () => { active = false; };
   }, [endpoint, open]);
+
+  const [savingCompareId, setSavingCompareId] = useState<string | null>(null);
+  async function changeCompareBase(version: VersionRow, baseVersionId: string | null) {
+    if (savingCompareId) return;
+    setSavingCompareId(version.id);
+    setError(null);
+    try {
+      const response = await fetch(`${endpoint}/versions/${encodeURIComponent(version.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ compareBaseVersionId: baseVersionId }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as { compareBaseVersionId?: string | null; error?: string };
+      if (!response.ok) throw new Error(payload.error ?? "Could not change what this version compares with.");
+      setVersions((current) => current?.map((entry) => entry.id === version.id ? { ...entry, compareBaseVersionId: payload.compareBaseVersionId ?? null } : entry) ?? null);
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not change what this version compares with.");
+    } finally {
+      setSavingCompareId(null);
+    }
+  }
 
   async function remove(version: VersionRow) {
     if (deletingId) return;
@@ -227,8 +252,11 @@ function ManageVersionsDialog({ endpoint, handoffName, open, onOpenChange }: {
         {versions?.length === 0 ? <p className="mt-4 text-[12px] text-foreground-subtle">No versions left. Capture a new Figma snapshot to continue.</p> : null}
         {versions?.length ? (
           <ol className="mt-4 max-h-[50vh] space-y-1 overflow-y-auto">
-            {versions.map((version) => (
-              <li className="flex h-9 items-center justify-between gap-2 rounded-control px-2.5 hover:bg-white/[0.04]" key={version.id}>
+            {versions.map((version, index) => {
+              const older = versions.slice(index + 1);
+              return (
+              <li className="rounded-control px-2.5 py-1 hover:bg-white/[0.04]" key={version.id}>
+                <div className="flex min-h-7 items-center justify-between gap-2">
                 <span className="min-w-0 truncate text-[13px]">Version {version.versionLabel}</span>
                 <span className="ml-auto text-[11px] text-foreground-subtle">{new Date(version.createdAt).toLocaleDateString()}</span>
                 <button
@@ -240,8 +268,25 @@ function ManageVersionsDialog({ endpoint, handoffName, open, onOpenChange }: {
                 >
                   {deletingId === version.id ? "Deleting…" : "Delete"}
                 </button>
+                </div>
+                {older.length > 1 ? (
+                  <label className="mt-0.5 flex items-center gap-1.5 text-[11px] text-foreground-subtle">
+                    Compare with
+                    <select
+                      aria-label={`Version ${version.versionLabel} compares with`}
+                      className="h-6 min-w-0 max-w-[220px] truncate rounded-[6px] border border-white/[0.08] bg-transparent px-1.5 text-[11px] text-foreground-muted disabled:opacity-50"
+                      disabled={savingCompareId !== null}
+                      onChange={(event) => void changeCompareBase(version, event.target.value || null)}
+                      value={version.compareBaseVersionId && older.some((entry) => entry.id === version.compareBaseVersionId) ? version.compareBaseVersionId : ""}
+                    >
+                      <option value="">{older[0].versionLabel} (the one before)</option>
+                      {older.slice(1).map((entry) => <option key={entry.id} value={entry.id}>{entry.versionLabel}</option>)}
+                    </select>
+                  </label>
+                ) : null}
               </li>
-            ))}
+              );
+            })}
           </ol>
         ) : null}
         {error ? <p className="mt-3 text-[11px] text-danger" role="alert">{error}</p> : null}

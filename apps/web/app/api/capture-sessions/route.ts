@@ -9,6 +9,8 @@ const sessionSchema = z.object({
   handoffName: z.string().trim().min(1).max(100).nullable().optional(),
   versionLabel: z.string().trim().min(1).max(80),
   releaseNote: z.string().trim().max(4000).nullable().optional(),
+  /** "Fixes a mistake in the current version": compare the new version against what the current one compares against. */
+  fixesCurrentVersion: z.boolean().optional(),
 });
 
 export async function POST(request: Request) {

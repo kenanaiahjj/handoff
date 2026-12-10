@@ -73,6 +73,18 @@ export async function listCaptureTargets(userId: string) {
                 (SELECT handoff_version.version_label FROM handoff_version
                  WHERE handoff_version.handoff_id = handoff.id AND handoff_version.workspace_id = handoff.workspace_id
                  ORDER BY handoff_version.created_at DESC, handoff_version.id DESC LIMIT 1) AS "latestVersionLabel",
+                -- What a "fixes a mistake" capture would compare against: whatever the latest version
+                -- compares against, otherwise the version before the latest.
+                (SELECT COALESCE(
+                   (SELECT base.version_label FROM handoff_version_compare_base
+                    JOIN handoff_version base ON base.id = handoff_version_compare_base.base_version_id
+                    WHERE handoff_version_compare_base.version_id = latest.id),
+                   (SELECT earlier.version_label FROM handoff_version earlier
+                    WHERE earlier.handoff_id = handoff.id AND earlier.workspace_id = handoff.workspace_id
+                    ORDER BY earlier.created_at DESC, earlier.id DESC OFFSET 1 LIMIT 1))
+                 FROM (SELECT handoff_version.id FROM handoff_version
+                       WHERE handoff_version.handoff_id = handoff.id AND handoff_version.workspace_id = handoff.workspace_id
+                       ORDER BY handoff_version.created_at DESC, handoff_version.id DESC LIMIT 1) latest) AS "fixBaseVersionLabel",
                 COALESCE((SELECT MAX(handoff_version.created_at) FROM handoff_version
                  WHERE handoff_version.handoff_id = handoff.id AND handoff_version.workspace_id = handoff.workspace_id), handoff.created_at) AS "updatedAt"
          FROM handoff
@@ -80,7 +92,7 @@ export async function listCaptureTargets(userId: string) {
          ORDER BY "updatedAt" DESC`,
       )
       // Wrapped: a lone array argument would be read as the whole parameter list.
-      .all([workspaceIds])) as Array<{ id: string; workspaceId: string; projectId: string; name: string; latestVersionLabel: string | null }>)
+      .all([workspaceIds])) as Array<{ id: string; workspaceId: string; projectId: string; name: string; latestVersionLabel: string | null; fixBaseVersionLabel: string | null }>)
     : [];
 
   // A short fingerprint per project with a logo, so the plugin knows to show it and when it changed.
@@ -94,7 +106,7 @@ export async function listCaptureTargets(userId: string) {
       .all([workspaceIds])) as Array<{ projectId: string; iconVersion: string }>).map((row) => [row.projectId, row.iconVersion]))
     : new Map<string, string>();
 
-  const workspaces = new Map<string, { id: string; name: string; projects: Array<{ id: string; name: string; iconVersion: string | null; handoffs: Array<{ id: string; name: string; latestVersionLabel: string | null; suggestedVersion: string }> }> }>();
+  const workspaces = new Map<string, { id: string; name: string; projects: Array<{ id: string; name: string; iconVersion: string | null; handoffs: Array<{ id: string; name: string; latestVersionLabel: string | null; fixBaseVersionLabel: string | null; suggestedVersion: string }> }> }>();
   for (const row of allowed) {
     let workspace = workspaces.get(row.workspaceId);
     if (!workspace) {
@@ -113,6 +125,7 @@ export async function listCaptureTargets(userId: string) {
           id: handoff.id,
           name: handoff.name,
           latestVersionLabel: handoff.latestVersionLabel,
+          fixBaseVersionLabel: handoff.fixBaseVersionLabel ?? null,
           suggestedVersion: suggestedVersionNumber(handoff.latestVersionLabel) || "1.0",
         })),
     });
@@ -138,6 +151,7 @@ export async function startCaptureSessionFor(input: {
   handoffName?: string | null;
   versionLabel: string;
   releaseNote?: string | null;
+  fixesCurrentVersion?: boolean;
 }) {
   const database = getDatabase();
   const membership = (await database
@@ -155,6 +169,7 @@ export async function startCaptureSessionFor(input: {
   }
   const handoffName = handoffId ? null : input.handoffName?.trim() || null;
   if (!handoffId && !handoffName) throw new CaptureSessionInputError("Enter a handoff name for the first capture.", 400);
+  if (input.fixesCurrentVersion && !handoffId) throw new CaptureSessionInputError("A new handoff has no version to fix yet.", 400);
   return createCaptureSession({
     workspaceId: input.workspaceId,
     projectId: input.projectId,
@@ -162,6 +177,7 @@ export async function startCaptureSessionFor(input: {
     handoffName,
     versionLabel: input.versionLabel,
     releaseNote: input.releaseNote ?? null,
+    fixesCurrentVersion: Boolean(input.fixesCurrentVersion),
     createdBy: input.userId,
   });
 }

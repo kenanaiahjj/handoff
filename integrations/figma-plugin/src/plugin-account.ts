@@ -7,7 +7,8 @@
 
 export type PluginAccount = { token: string; name: string; email: string };
 
-export type CaptureTargetHandoff = { id: string; name: string; latestVersionLabel: string | null; suggestedVersion: string };
+/** `fixBaseVersionLabel`: what a "fixes a mistake" capture would compare against (null when there is none). */
+export type CaptureTargetHandoff = { id: string; name: string; latestVersionLabel: string | null; fixBaseVersionLabel?: string | null; suggestedVersion: string };
 /** iconVersion is a fingerprint of the project's logo, or null when it has none. */
 export type CaptureTargetProject = { id: string; name: string; iconVersion?: string | null; handoffs: CaptureTargetHandoff[] };
 export type CaptureTargetWorkspace = { id: string; name: string; projects: CaptureTargetProject[] };
@@ -108,7 +109,7 @@ export async function loadCaptureTargets(origin: string, token: string, fetcher:
 export async function startCaptureSession(
   origin: string,
   token: string,
-  input: { workspaceId: string; projectId: string; handoffId: string | null; handoffName: string | null; versionLabel: string; releaseNote: string | null },
+  input: { workspaceId: string; projectId: string; handoffId: string | null; handoffName: string | null; versionLabel: string; releaseNote: string | null; fixesCurrentVersion?: boolean },
   fetcher: Fetcher = fetch,
 ) {
   const response = await fetcher(endpoint(origin, "sessions"), {

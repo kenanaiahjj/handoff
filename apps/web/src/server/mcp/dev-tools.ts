@@ -16,6 +16,7 @@ import { screenTasks, type ImplementationTask } from "@/src/server/services/mcp-
 import { compareImplementation, cropLayer, type LayerBox } from "@/src/server/services/mcp-visual";
 import { objectStore } from "@/src/server/storage/supabase-object-store";
 import { additiveWriteTool, jsonResult, readOnlyTool } from "./tool-meta";
+import { compareFromVersion } from "@/src/lib/compare-base";
 
 /**
  * MCP tools that let a developer's AI build from a handoff: layer images and icons, the design
@@ -140,10 +141,11 @@ export function screenAssets(nodes: SnapshotNode[]) {
 
 async function versionPair(workspaceId: string, loaders: Loaders, input: { projectId: string; handoffId: string; fromVersionId?: string; toVersionId?: string }) {
   await loaders.loadHandoff(workspaceId, input.projectId, input.handoffId);
-  const versions = (await listHandoffVersions({ workspaceId, handoffId: input.handoffId })) as Array<{ id: string }>;
+  const versions = (await listHandoffVersions({ workspaceId, handoffId: input.handoffId })) as Array<{ id: string; compareBaseVersionId: string | null }>;
   const toId = input.toVersionId ?? versions[0]?.id;
   const toIndex = versions.findIndex((version) => version.id === toId);
-  const fromId = input.fromVersionId ?? versions[toIndex + 1]?.id;
+  // Default: the version just before, or the older one a "fixes a mistake" version compares against.
+  const fromId = input.fromVersionId ?? (toId ? compareFromVersion(versions, toId)?.id : undefined);
   if (!toId || toIndex < 0) throw new Error("Version not found in this handoff.");
   const to = await loaders.loadVersion(workspaceId, { projectId: input.projectId, handoffId: input.handoffId, versionId: toId });
   if (!fromId) return { from: null, to };
@@ -213,7 +215,7 @@ export function registerDevReadTools(server: McpServer, workspaceId: string, all
   server.registerTool("get_implementation_tasks", {
     title: "Get the design changes as tasks",
     annotations: readOnlyTool,
-    description: "A handoff's design changes as a to-do list for the code: one task per new or removed screen and per added, removed, moved or edited layer, each with what to do, the changes (field: before → after), code-ready CSS for the new design (design tokens as CSS variables), the code file linked to it, and its progress. Defaults to the latest version against the one before (or the whole first version). Filter by frameId or status; mark tasks with report_progress.",
+    description: "A handoff's design changes as a to-do list for the code: one task per new or removed screen and per added, removed, moved or edited layer, each with what to do, the changes (field: before → after), code-ready CSS for the new design (design tokens as CSS variables), the code file linked to it, and its progress. Defaults to the latest version against the one before, or the older version a fix compares against (or the whole first version). Filter by frameId or status; mark tasks with report_progress.",
     inputSchema: idInput.extend({
       fromVersionId: idSchema.optional(),
       toVersionId: idSchema.optional(),

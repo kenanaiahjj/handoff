@@ -270,7 +270,9 @@ export async function listHandoffVersions(input: { workspaceId: string; handoffI
       `SELECT id, version_label AS versionLabel, release_note AS releaseNote,
               source, source_revision_id AS sourceRevisionId, captured_at AS capturedAt,
               content_hash AS contentHash, CAST(visual_only AS integer) AS visualOnly,
-              created_at AS createdAt, created_by_user_id AS createdBy
+              created_at AS createdAt, created_by_user_id AS createdBy,
+              (SELECT base_version_id FROM handoff_version_compare_base
+               WHERE handoff_version_compare_base.version_id = handoff_version.id) AS compareBaseVersionId
        FROM handoff_version
        WHERE workspace_id = ? AND handoff_id = ?
        ORDER BY created_at DESC, id DESC`,
@@ -288,7 +290,9 @@ export async function listHandoffVersionsPage(input: { workspaceId: string; hand
       `SELECT id, version_label AS versionLabel, release_note AS releaseNote,
               source, source_revision_id AS sourceRevisionId, captured_at AS capturedAt,
               content_hash AS contentHash, CAST(visual_only AS integer) AS visualOnly,
-              created_at AS createdAt, created_by_user_id AS createdBy
+              created_at AS createdAt, created_by_user_id AS createdBy,
+              (SELECT base_version_id FROM handoff_version_compare_base
+               WHERE handoff_version_compare_base.version_id = handoff_version.id) AS compareBaseVersionId
        FROM handoff_version
        WHERE workspace_id = ? AND handoff_id = ?
        ORDER BY created_at DESC, id DESC

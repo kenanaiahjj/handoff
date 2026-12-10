@@ -256,7 +256,7 @@ export function HandoffReviewSurface({
   features?: RoleFeatureFlags;
 }) {
   const { frames, visualOnly, captureScope } = buildCanvasFrames(selectedVersion, publicReviewShareId);
-  const versionOptions = versions.map(({ id, versionLabel, releaseNote, createdAt }) => ({ id, versionLabel, releaseNote, createdAt }));
+  const versionOptions = versions.map(({ id, versionLabel, releaseNote, createdAt, compareBaseVersionId }) => ({ id, versionLabel, releaseNote, createdAt, compareBaseVersionId: compareBaseVersionId ?? null }));
   const commentsEndpoint = publicReviewShareId
     ? `/api/review/${encodeURIComponent(publicReviewShareId)}/versions/${encodeURIComponent(selectedVersion.id)}/comments`
     : `/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/handoffs/${encodeURIComponent(handoffId)}/versions/${encodeURIComponent(selectedVersion.id)}/comments`;

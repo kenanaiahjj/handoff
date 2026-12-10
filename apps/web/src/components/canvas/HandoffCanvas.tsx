@@ -59,6 +59,7 @@ import {
   type FrameComparisonSummary,
 } from "./FrameNavigator";
 import type { VersionOption } from "./VersionCompare";
+import { compareFromVersion, fixedInVersions } from "@/src/lib/compare-base";
 import { cssTextForNode } from "./css-from-node";
 import { screensInFlowOrder } from "./screen-flow-order";
 import { prefetchScreenImages, screenPrefetchPlan } from "./screen-prefetch";
@@ -685,6 +686,23 @@ export function HandoffCanvas({
   const versionSlugs = useMemo(() => assignVersionSlugs(metadata.versions), [metadata.versions]);
   const versionHref = (versionId: string) => `${metadata.versionHrefPrefix}?v=${encodeURIComponent(versionSlugs.get(versionId) ?? versionId)}`;
   const presenceVersionLabels = useMemo(() => Object.fromEntries(metadata.versions.map((version) => [version.id, version.versionLabel])), [metadata.versions]);
+  // Version picker: versions a "fixes a mistake" capture skipped are listed indented under the newest fix.
+  const versionPickerEntries = useMemo(() => {
+    const fixedBy = fixedInVersions(metadata.versions);
+    const entries: Array<{ version: VersionOption; fixedIn: VersionOption | null; index: number }> = [];
+    metadata.versions.forEach((version, index) => {
+      if (fixedBy.has(version.id)) return;
+      entries.push({ version, fixedIn: null, index });
+      metadata.versions.forEach((skipped, skippedIndex) => {
+        if (fixedBy.get(skipped.id)?.id === version.id) entries.push({ version: skipped, fixedIn: version, index: skippedIndex });
+      });
+    });
+    return entries;
+  }, [metadata.versions]);
+  const compareTargetLabel = useMemo(() => {
+    const target = compareFromVersion(metadata.versions, metadata.selectedVersionId);
+    return target ? `version ${target.versionLabel.split(" · ")[0]}` : "the previous version";
+  }, [metadata.selectedVersionId, metadata.versions]);
   const { overlay: markupOverlay } = markup;
   const { overlay: eyedropperOverlay } = eyedropper;
   const { overlay: presenceOverlay } = presence;
@@ -1895,8 +1913,12 @@ export function HandoffCanvas({
                 }}
                 value={metadata.selectedVersionId}
               >
-                {metadata.versions.map((version, index) => (
-                  <option key={version.id} value={version.id}>{`${version.versionLabel}${index === 0 ? "  (latest)" : ""}`}</option>
+                {versionPickerEntries.map(({ version, fixedIn, index }) => (
+                  <option key={version.id} value={version.id}>
+                    {fixedIn
+                      ? `\u00a0\u00a0↳ ${version.versionLabel}  (fixed in ${fixedIn.versionLabel.split(" · ")[0]})`
+                      : `${version.versionLabel}${index === 0 ? "  (latest)" : ""}`}
+                  </option>
                 ))}
               </select>
             </span>
@@ -1910,7 +1932,7 @@ export function HandoffCanvas({
                   setSearchOpen(false);
                   onOpenComparison();
                 }}
-                title="Compare with the previous version"
+                title={`Compare with ${compareTargetLabel}`}
                 type="button"
               >
                 <CompareIcon className="size-3.5" />
@@ -2011,7 +2033,7 @@ export function HandoffCanvas({
                   {canCompare ? (
                     <button className="flex w-full items-center gap-2.5 rounded-[7px] px-2 py-2 text-left text-[12px] text-foreground hover:bg-white/[0.06] lg:hidden" onClick={() => { setMoreOpen(false); setCommentMode(false); if (isMobile) setStatesOpen(false); setSearchOpen(false); onOpenComparison(); }} role="menuitem" type="button">
                       <CompareIcon className="size-4 text-foreground-subtle" />
-                      <span className="flex-1">Compare with the previous version</span>
+                      <span className="flex-1">Compare with {compareTargetLabel}</span>
                     </button>
                   ) : null}
                   {metadata.canUseLocalPreview ? (

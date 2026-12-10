@@ -1705,6 +1705,10 @@ const versionInput = document.querySelector<HTMLInputElement>("#target-version")
 const versionNameInput = document.querySelector<HTMLInputElement>("#target-version-name")!;
 const versionSavedAs = document.querySelector<HTMLElement>("#version-saved-as")!;
 const versionLatest = document.querySelector<HTMLElement>("#version-latest")!;
+const fixesMistakeRow = document.querySelector<HTMLElement>("#fixes-mistake-row")!;
+const fixesMistakeInput = document.querySelector<HTMLInputElement>("#fixes-mistake")!;
+const versionComparedRow = document.querySelector<HTMLElement>("#version-compared-row")!;
+const versionComparedWith = document.querySelector<HTMLElement>("#version-compared-with")!;
 const releaseNoteInput = document.querySelector<HTMLTextAreaElement>("#target-release-note")!;
 const releaseNoteField = document.querySelector<HTMLElement>("#release-note-field")!;
 const addReleaseNoteButton = document.querySelector<HTMLButtonElement>("#add-release-note")!;
@@ -1934,6 +1938,7 @@ function renderVersionSuggestion() {
   // Same as the app: the version already in Handoff, above the one this upload saves.
   versionLatest.textContent = handoff?.latestVersionLabel || (isNew ? "None yet · new handoff" : "None yet");
   versionLatest.title = handoff?.latestVersionLabel ?? "";
+  renderFixesMistake();
   renderVersionPreview();
   refreshPrimaryAction();
 }
@@ -1953,6 +1958,20 @@ function renderVersionPreview() {
   const label = composedVersionLabel();
   versionSavedAs.textContent = label || "—";
   versionSavedAs.title = label;
+}
+
+/**
+ * "Fixes a mistake in the current version": only for an existing handoff with a version before the
+ * current one. Ticked, the upload compares with that version instead of the broken current one.
+ */
+function renderFixesMistake() {
+  const handoff = handoffSelect.value === newHandoffValue ? null : currentHandoff();
+  const target = handoff?.fixBaseVersionLabel ?? null;
+  fixesMistakeRow.hidden = !target;
+  if (!target) fixesMistakeInput.checked = false;
+  versionComparedRow.hidden = !fixesMistakeInput.checked;
+  versionComparedWith.textContent = target ?? "—";
+  versionComparedWith.title = target ?? "";
 }
 
 function showReleaseNote(open: boolean) {
@@ -2013,6 +2032,7 @@ async function prepareSignedInCaptureToken() {
       handoffName: isNew ? newHandoffNameInput.value.trim() : null,
       versionLabel: composedVersionLabel(),
       releaseNote: releaseNoteInput.value.trim() || null,
+      fixesCurrentVersion: !isNew && fixesMistakeInput.checked,
     });
     tokenInput.value = session.token;
     signedInSessionToken = session.token;
@@ -2037,10 +2057,12 @@ async function refreshTargetsAfterUpload(handoffId: string | null) {
   versionNameInput.value = "";
   releaseNoteInput.value = "";
   showReleaseNote(false);
+  fixesMistakeInput.checked = false;
   newHandoffNameInput.value = "";
   await loadTargets();
 }
 
+fixesMistakeInput.addEventListener("change", renderFixesMistake);
 signInButton.addEventListener("click", () => void beginSignIn());
 reopenSignInButton.addEventListener("click", openSignInPage);
 cancelSignInButton.addEventListener("click", () => {

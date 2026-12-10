@@ -238,6 +238,7 @@
       .selection-info.is-empty::before { background: var(--foreground-subtle); opacity: .5; }
       .selection-info:empty { display: none; }
       .check-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 12px; cursor: pointer; }
+      .check-help { display: block; margin-top: 2px; color: var(--foreground-subtle); font-size: 11.5px; line-height: 1.45; }
       .version-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; align-items: start; }
       .tabular { font-variant-numeric: tabular-nums; }
       .version-compare { display: grid; gap: 4px; min-width: 0; margin: 8px 0 0; font-size: 12px; }
@@ -328,7 +329,12 @@
             <dl id="target-version-help" class="version-compare">
               <div class="version-compare-row"><dt>Current version</dt><dd id="version-latest">—</dd></div>
               <div class="version-compare-row is-upload"><dt>This upload</dt><dd id="version-saved-as">—</dd></div>
+              <div id="version-compared-row" class="version-compare-row" hidden><dt>Compared with</dt><dd id="version-compared-with">—</dd></div>
             </dl>
+            <label id="fixes-mistake-row" class="check-row" for="fixes-mistake" hidden>
+              <input id="fixes-mistake" type="checkbox" aria-describedby="fixes-mistake-help" />
+              <span>Fixes a mistake in the current version<span id="fixes-mistake-help" class="check-help">Changes compare with the version before it, so the mistake doesn't show as a change.</span></span>
+            </label>
             <button id="add-release-note" class="release-note-add" type="button">
               <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
               Add a release note

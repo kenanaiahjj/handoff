@@ -37,6 +37,7 @@ import { taskLinkFieldsSchema, taskLinkSchema } from "@/src/server/services/task
 import { diffSnapshots, isStructuredSnapshot } from "@/src/server/services/diff";
 import { evaluateLayoutRules } from "@/src/server/services/layout-rules";
 import { objectStore } from "@/src/server/storage/supabase-object-store";
+import { compareFromVersion } from "@/src/lib/compare-base";
 
 /**
  * Large captures (250 MB of JSON) take tens of seconds to verify, merge and store. 300 s is the
@@ -316,7 +317,7 @@ function registerReadTools(server: McpServer, workspaceId: string, viewer: McpVi
     title: "List handoff versions",
     annotations: readOnlyTool,
     outputSchema: pagedOutput("items"),
-    description: "List a page of immutable snapshot versions for one handoff. Results are limited to 100; follow page.nextOffset while page.hasMore is true.",
+    description: "List a page of immutable snapshot versions for one handoff, newest first. A version with compareBaseVersionId was captured as a fix for a mistake and is compared against that older version instead of the one just before it. Results are limited to 100; follow page.nextOffset while page.hasMore is true.",
     inputSchema: idInput.extend(inventoryPageInput),
   }, async ({ projectId, handoffId, offset, limit }) => {
     try {
@@ -591,7 +592,7 @@ function registerReadTools(server: McpServer, workspaceId: string, viewer: McpVi
   server.registerTool("list_changed_screens", {
     title: "List changed screens",
     annotations: readOnlyTool,
-    description: "List the screens that changed, were added, or were removed between two versions of a handoff, with each screen's change count and change kinds. Defaults to the latest version compared with the one before it. Start here to answer \"what changed?\", then use compare_screen for one screen's before and after screenshots and changes, get_version_diff with frameId for the full diff, or get_changelog_evidence to draft a changelog.",
+    description: "List the screens that changed, were added, or were removed between two versions of a handoff, with each screen's change count and change kinds. Defaults to the latest version compared with the one before it (or, for a version captured as a fix, the older version it compares against). Start here to answer \"what changed?\", then use compare_screen for one screen's before and after screenshots and changes, get_version_diff with frameId for the full diff, or get_changelog_evidence to draft a changelog.",
     inputSchema: idInput.extend({
       fromVersionId: idSchema.optional(),
       toVersionId: idSchema.optional(),
@@ -599,10 +600,11 @@ function registerReadTools(server: McpServer, workspaceId: string, viewer: McpVi
   }, async ({ projectId, handoffId, fromVersionId, toVersionId }) => {
     try {
       (await loadHandoff(workspaceId, projectId, handoffId));
-      const versions = (await listHandoffVersions({ workspaceId, handoffId })) as Array<{ id: string; versionLabel: string }>;
+      const versions = (await listHandoffVersions({ workspaceId, handoffId })) as Array<{ id: string; versionLabel: string; compareBaseVersionId: string | null }>;
       const toId = toVersionId ?? versions[0]?.id;
       const toIndex = versions.findIndex((version) => version.id === toId);
-      const fromId = fromVersionId ?? versions[toIndex + 1]?.id;
+      // Default: the version just before, or the older one a "fixes a mistake" version compares against.
+      const fromId = fromVersionId ?? (toId ? compareFromVersion(versions, toId)?.id : undefined);
       if (!toId || toIndex < 0) throw new Error("Version not found in this handoff.");
       if (!fromId) throw new Error("This handoff has only one version, so there is nothing to compare yet.");
       if (fromId === toId) throw new Error("Choose two different versions.");
@@ -658,7 +660,7 @@ function registerReadTools(server: McpServer, workspaceId: string, viewer: McpVi
   server.registerTool("compare_screen", {
     title: "Compare one screen before and after",
     annotations: readOnlyTool,
-    description: "Show one screen in two versions side by side: the before and after screenshots plus that screen's changes grouped for a builder — removed and added layers (with their children counted, not listed), moved layers, and each edited layer with `field: before → after`. Also returns linked code components (implementations) and warnings. Defaults to the latest version compared with the one before it. Get frameId from list_changed_screens.",
+    description: "Show one screen in two versions side by side: the before and after screenshots plus that screen's changes grouped for a builder — removed and added layers (with their children counted, not listed), moved layers, and each edited layer with `field: before → after`. Also returns linked code components (implementations) and warnings. Defaults to the latest version compared with the one before it (or, for a version captured as a fix, the older version it compares against). Get frameId from list_changed_screens.",
     inputSchema: idInput.extend({
       frameId: z.string().trim().min(1).max(256),
       fromVersionId: idSchema.optional(),
@@ -669,10 +671,11 @@ function registerReadTools(server: McpServer, workspaceId: string, viewer: McpVi
   }, async ({ projectId, handoffId, frameId, fromVersionId, toVersionId, includeRawChanges, limit }) => {
     try {
       (await loadHandoff(workspaceId, projectId, handoffId));
-      const versions = (await listHandoffVersions({ workspaceId, handoffId })) as Array<{ id: string }>;
+      const versions = (await listHandoffVersions({ workspaceId, handoffId })) as Array<{ id: string; compareBaseVersionId: string | null }>;
       const toId = toVersionId ?? versions[0]?.id;
       const toIndex = versions.findIndex((version) => version.id === toId);
-      const fromId = fromVersionId ?? versions[toIndex + 1]?.id;
+      // Default: the version just before, or the older one a "fixes a mistake" version compares against.
+      const fromId = fromVersionId ?? (toId ? compareFromVersion(versions, toId)?.id : undefined);
       if (!toId || toIndex < 0) throw new Error("Version not found in this handoff.");
       if (!fromId) throw new Error("This handoff has only one version, so there is nothing to compare yet.");
       const from = (await loadVersion(workspaceId, { projectId, handoffId, versionId: fromId }));

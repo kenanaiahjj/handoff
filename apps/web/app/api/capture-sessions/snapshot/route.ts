@@ -10,6 +10,7 @@ import {
   isCaptureSessionExpired,
 } from "@/src/server/repositories/capture-sessions";
 import { createHandoffVersion, getVersion, HandoffVersionConflictError, type VersionAssetInput } from "@/src/server/repositories/versions";
+import { CompareBaseError } from "@/src/server/services/version-compare-base";
 import { getDatabase, isUniqueConstraintViolation } from "@/src/server/db";
 import { createUnmatchedFramePairValidator, diffSnapshots } from "@/src/server/services/diff";
 import { SnapshotImportError, verifyRenderAssetBytes } from "@/src/server/services/import-snapshot";
@@ -447,6 +448,7 @@ export async function POST(request: Request) {
       handoffName: session.handoffName ?? undefined,
       versionLabel: session.versionLabel,
       releaseNote: session.releaseNote,
+      fixesCurrentVersion: session.fixesCurrentVersion,
       createdBy: session.createdBy,
       expectedLatestVersionId: baselineVersionId ?? reusedVersionId ?? undefined,
       snapshot: versionSnapshot,
@@ -486,7 +488,7 @@ export async function POST(request: Request) {
       ).toString();
       return jsonResponse({ handoffId: finalizedMeanwhile.handoffId, versionId: finalizedMeanwhile.versionId, projectId: finalizedMeanwhile.projectId, reviewUrl }, { status: 200 });
     }
-    if (error instanceof HandoffVersionConflictError) {
+    if (error instanceof HandoffVersionConflictError || error instanceof CompareBaseError) {
       return jsonResponse({ error: error.message }, { status: 409 });
     }
     if (error instanceof Error && /Capture session expired|already used|no longer matches/i.test(error.message)) {

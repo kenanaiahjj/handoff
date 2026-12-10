@@ -3,6 +3,7 @@ import { plainCommentText } from "./mentions";
 import { filterBySlackPreference } from "./notification-preferences";
 import { screenChangesBetween } from "./review-visibility";
 import { isPushEnabled, sendPushToEmails } from "./push";
+import { defaultCompareFromId } from "./version-compare-base";
 
 /**
  * Slack direct messages from the "Asbir Handoff" Slack app. Off until SLACK_BOT_TOKEN is set.
@@ -119,12 +120,9 @@ export async function notifyNewVersion(input: { workspaceId: string; handoffId: 
     )
     .get(input.versionId)) as { handoffName: string; projectId: string; projectName: string; versionLabel: string; publisher: string | null } | undefined;
   if (!details) return { sent: 0 };
-  const previous = (await database
-    .prepare(
-      `SELECT id FROM handoff_version WHERE handoff_id = ? AND id <> ?
-       ORDER BY created_at DESC, id DESC LIMIT 1`,
-    )
-    .get(input.handoffId, input.versionId)) as { id: string } | undefined;
+  // The version just before, or the older one a "fixes a mistake" capture compares against.
+  const previousId = await defaultCompareFromId(database, input);
+  const previous = previousId ? { id: previousId } : undefined;
 
   const base = `/projects/${details.projectId}/handoffs/${input.handoffId}`;
   let detail: string | null = null;

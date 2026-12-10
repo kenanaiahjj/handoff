@@ -8,6 +8,7 @@ import type { CanvasFrameChangeStatus, CanvasFrameOption, FrameComparisonSummary
 import { VersionCompare, type CompareResult, type VersionOption } from "./VersionCompare";
 import { updateCompareRouteUrl, type CompareRouteState } from "./compare-state";
 import { assignVersionSlugs } from "@/src/lib/route-slugs";
+import { compareFromVersion } from "@/src/lib/compare-base";
 import { ChangesListView } from "./ChangesListView";
 import { loadComparisonWithRetry } from "./compare-retry";
 import { unpackCanvasNodes, type PackedCanvasNode } from "./canvas-node-summary";
@@ -63,10 +64,11 @@ export function HandoffReview({
   const [comparisonOpen, setComparisonOpen] = useState(Boolean(initialCompareRouteState));
   const [compareRouteState, setCompareRouteState] = useState<CompareRouteState | null>(initialCompareRouteState);
 
+  // The version this one is compared with: the one just before, or the older version a
+  // "fixes a mistake" capture points at.
   const versionBefore = useMemo(() => {
-    const chronological = [...versions].sort((left, right) => left.createdAt.localeCompare(right.createdAt));
-    const selectedIndex = chronological.findIndex((version) => version.id === selectedVersionId);
-    return selectedIndex > 0 ? chronological[selectedIndex - 1] ?? null : null;
+    const newestFirst = [...versions].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    return compareFromVersion(newestFirst, selectedVersionId);
   }, [selectedVersionId, versions]);
 
   // "Changed since you last looked": opening the newest version records it, and returns the version

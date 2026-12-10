@@ -12,6 +12,7 @@ export async function createCaptureSession(input: {
   handoffName: string | null;
   versionLabel: string;
   releaseNote: string | null;
+  fixesCurrentVersion?: boolean;
   createdBy: string;
 }) {
   const id = randomUUID();
@@ -22,10 +23,10 @@ export async function createCaptureSession(input: {
     .prepare(
       `INSERT INTO capture_session
         (id, workspace_id, project_id, handoff_id, handoff_name, version_label,
-         release_note, created_by_user_id, token_hash, expires_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         release_note, fixes_current_version, created_by_user_id, token_hash, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(id, input.workspaceId, input.projectId, input.handoffId, input.handoffName, input.versionLabel.trim(), input.releaseNote?.trim() || null, input.createdBy, hashToken(token), expiresAt, createdAt.toISOString()));
+    .run(id, input.workspaceId, input.projectId, input.handoffId, input.handoffName, input.versionLabel.trim(), input.releaseNote?.trim() || null, Boolean(input.fixesCurrentVersion), input.createdBy, hashToken(token), expiresAt, createdAt.toISOString()));
   return { id, token, expiresAt };
 }
 
@@ -35,6 +36,7 @@ export async function getCaptureSession(token: string) {
       `SELECT id, workspace_id AS workspaceId, project_id AS projectId,
               handoff_id AS handoffId, handoff_name AS handoffName,
               version_label AS versionLabel, release_note AS releaseNote,
+              fixes_current_version AS "fixesCurrentVersion",
               created_by_user_id AS createdBy, expires_at AS expiresAt, used_at AS usedAt
        FROM capture_session WHERE token_hash = ?`,
     )
@@ -46,6 +48,7 @@ export async function getCaptureSession(token: string) {
       handoffName: string | null;
       versionLabel: string;
       releaseNote: string | null;
+      fixesCurrentVersion: boolean;
       createdBy: string;
       expiresAt: string;
       usedAt: string | null;

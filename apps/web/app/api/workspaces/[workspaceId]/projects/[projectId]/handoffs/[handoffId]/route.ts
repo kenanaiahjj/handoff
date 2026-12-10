@@ -14,8 +14,8 @@ export async function GET(request: Request, context: HandoffRoute) {
   const { workspaceId, handoffId } = await context.params;
   try {
     await requireWorkspaceRoleStrict(request, workspaceId, ["owner", "designer"]);
-    const rows = (await listHandoffVersions({ workspaceId, handoffId })) as Array<{ id: string; versionLabel: string; createdAt: string }>;
-    return Response.json({ versions: rows.map(({ id, versionLabel, createdAt }) => ({ id, versionLabel, createdAt })) });
+    const rows = (await listHandoffVersions({ workspaceId, handoffId })) as Array<{ id: string; versionLabel: string; createdAt: string; compareBaseVersionId: string | null }>;
+    return Response.json({ versions: rows.map(({ id, versionLabel, createdAt, compareBaseVersionId }) => ({ id, versionLabel, createdAt, compareBaseVersionId })) });
   } catch (error) {
     if (error instanceof WorkspaceAccessError) {
       return Response.json({ error: error.message }, { status: error.status });

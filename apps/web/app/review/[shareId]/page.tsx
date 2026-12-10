@@ -13,6 +13,7 @@ import { parseReviewSegment, reviewPath as reviewLinkPath } from "@/src/lib/revi
 import { getPublishedHandoffByShareId, getReviewShareIdByLinkCode } from "@/src/server/repositories/handoffs";
 import { ReviewWelcome } from "@/src/components/canvas/ReviewWelcome";
 import { reviewWelcomeCookie } from "@/src/components/canvas/review-welcome-state";
+import { compareFromVersion } from "@/src/lib/compare-base";
 
 /**
  * Large captures (250 MB of JSON) take tens of seconds to verify, merge and store. 300 s is the
@@ -125,7 +126,6 @@ export default async function PublishedReviewPage({ params, searchParams }: Publ
 
   // First look at this version: a short welcome before the canvas. Deep links (a version or a
   // comparison in the URL) go straight to what they point at.
-  const selectedIndex = versions.findIndex((entry) => entry.id === selectedVersion.id);
   const showWelcome = !requestedVersion && !initialCompareRouteState &&
     (await cookies()).get(reviewWelcomeCookie)?.value !== selectedVersion.id;
 
@@ -162,7 +162,7 @@ export default async function PublishedReviewPage({ params, searchParams }: Publ
         <ReviewWelcome
           canComment={access.decision.canComment}
           handoffName={handoff.name}
-          previousVersionLabel={versions[selectedIndex + 1]?.versionLabel ?? null}
+          previousVersionLabel={compareFromVersion(versions, selectedVersion.id)?.versionLabel ?? null}
           projectName={project.name}
           publishedAt={selectedVersion.createdAt ?? null}
           releaseNote={selectedVersion.releaseNote ?? null}

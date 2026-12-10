@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { generatedChangelogSchema } from "@/src/server/ai/schema";
 import { evidenceCanvasHref } from "./evidence-link";
 import { assignVersionSlugs } from "@/src/lib/route-slugs";
+import { compareFromVersion } from "@/src/lib/compare-base";
 
 type Audience = "product" | "developer" | "qa";
 type Evidence = {
@@ -35,7 +36,7 @@ type Draft = {
 
 type ChangelogPanelProps = {
   endpoint: string;
-  versions: Array<{ id: string; versionLabel: string; createdAt: string }>;
+  versions: Array<{ id: string; versionLabel: string; createdAt: string; compareBaseVersionId?: string | null }>;
   selectedVersionId: string;
   versionHrefPrefix: string;
   /** IDs for the prompt people paste into their own AI client, which drafts over MCP. */
@@ -80,7 +81,7 @@ export function ChangelogPanel({ endpoint, versions, selectedVersionId, versionH
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const selectedVersionIndex = versions.findIndex((version) => version.id === selectedVersionId);
-  const precedingVersionId = versions[selectedVersionIndex + 1]?.id
+  const precedingVersionId = compareFromVersion(versions, selectedVersionId)?.id
     ?? versions.find((version) => version.id !== selectedVersionId)?.id
     ?? "";
   const [versionPair, setVersionPair] = useState<{

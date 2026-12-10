@@ -29,8 +29,9 @@ await pool.query(`
   CREATE TABLE project (id TEXT PRIMARY KEY, workspace_id TEXT, name TEXT);
   CREATE TABLE handoff (id TEXT PRIMARY KEY, workspace_id TEXT, project_id TEXT, name TEXT, created_at TEXT, archived_at TEXT, review_share_id TEXT, review_link_code TEXT, published_version_id TEXT, published_at TEXT, published_by_user_id TEXT, sharing_mode TEXT);
   CREATE TABLE handoff_version (id TEXT PRIMARY KEY, workspace_id TEXT, handoff_id TEXT, version_label TEXT, created_at TEXT);
+  CREATE TABLE handoff_version_compare_base (version_id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, base_version_id TEXT NOT NULL, set_by_user_id TEXT, set_at TEXT NOT NULL);
   CREATE TABLE capture_session (id TEXT PRIMARY KEY, workspace_id TEXT, project_id TEXT, handoff_id TEXT, handoff_name TEXT,
-    version_label TEXT, release_note TEXT, created_by_user_id TEXT, token_hash TEXT, expires_at TEXT, used_at TEXT, created_at TEXT);
+    version_label TEXT, release_note TEXT, fixes_current_version BOOLEAN NOT NULL DEFAULT false, created_by_user_id TEXT, token_hash TEXT, expires_at TEXT, used_at TEXT, created_at TEXT);
   CREATE TABLE project_icon (project_id TEXT PRIMARY KEY, content_type TEXT, bytes BYTEA, sha256 TEXT, updated_by_user_id TEXT, updated_at TEXT);
   INSERT INTO "user" VALUES ('ana', 'Ana', 'ana@example.com');
   INSERT INTO workspace VALUES ('${ids.w1}', 'Studio'), ('${ids.w2}', 'Client');
