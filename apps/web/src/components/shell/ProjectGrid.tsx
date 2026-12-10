@@ -22,7 +22,7 @@ type View = "folders" | "list";
 const viewKey = "asbir-projects-view";
 const viewListeners = new Set<() => void>();
 
-/** Folders or list, remembered in this browser. Storage can be blocked; then it just doesn't stick. */
+/** Cards or list, remembered in this browser. Storage can be blocked; then it just doesn't stick. */
 function readView(): View {
   try {
     return window.localStorage.getItem(viewKey) === "list" ? "list" : "folders";
@@ -49,7 +49,7 @@ function subscribeView(listener: () => void) {
 
 function ViewSwitch({ view }: { view: View }) {
   const options: Array<{ value: View; label: string; icon: ReactNode }> = [
-    { value: "folders", label: "Folders", icon: <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.4" viewBox="0 0 16 16"><rect height="4.8" rx="1.2" width="4.8" x="2.5" y="2.5" /><rect height="4.8" rx="1.2" width="4.8" x="8.7" y="2.5" /><rect height="4.8" rx="1.2" width="4.8" x="2.5" y="8.7" /><rect height="4.8" rx="1.2" width="4.8" x="8.7" y="8.7" /></svg> },
+    { value: "folders", label: "Cards", icon: <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.4" viewBox="0 0 16 16"><rect height="4.8" rx="1.2" width="4.8" x="2.5" y="2.5" /><rect height="4.8" rx="1.2" width="4.8" x="8.7" y="2.5" /><rect height="4.8" rx="1.2" width="4.8" x="2.5" y="8.7" /><rect height="4.8" rx="1.2" width="4.8" x="8.7" y="8.7" /></svg> },
     { value: "list", label: "List", icon: <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.4" viewBox="0 0 16 16"><path d="M5.5 4h8M5.5 8h8M5.5 12h8" /><circle cx="2.8" cy="4" fill="currentColor" r=".7" stroke="none" /><circle cx="2.8" cy="8" fill="currentColor" r=".7" stroke="none" /><circle cx="2.8" cy="12" fill="currentColor" r=".7" stroke="none" /></svg> },
   ];
   return (
@@ -64,7 +64,7 @@ function ViewSwitch({ view }: { view: View }) {
 }
 
 /**
- * The projects as folders or a list, with a search box and a sort menu. Search and sort only show once
+ * The projects as cards or a list, with a search box and a sort menu. Search and sort only show once
  * there are enough projects to need them; pinned projects stay first whatever the sort or view.
  */
 export function ProjectGrid({ items, trailing, trailingRow }: { items: ProjectGridItem[]; trailing?: ReactNode; trailingRow?: ReactNode }) {
@@ -129,7 +129,7 @@ export function ProjectGrid({ items, trailing, trailingRow }: { items: ProjectGr
             {needle ? null : trailingRow}
           </div>
         ) : (
-          <ul className="folder-grid">
+          <ul className="project-tile-grid">
             {shown.map((item) => <li key={item.id}>{item.card}</li>)}
             {needle ? null : trailing}
           </ul>

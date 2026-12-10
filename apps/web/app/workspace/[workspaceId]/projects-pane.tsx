@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { ProjectActions } from "@/src/components/shell/ProjectActions";
 import { CreateProjectForm } from "../workspace-actions";
 import { NewVersionBadge } from "@/src/components/shell/NewVersionBadge";
-import { ProjectFolder } from "@/src/components/shell/ProjectFolder";
+import { ProjectTile } from "@/src/components/shell/ProjectTile";
 import { ProjectRow } from "@/src/components/shell/ProjectRow";
 import { folderThemeFor, isFolderTheme } from "@/src/components/shell/folder-theme";
 import { ProjectPinButton } from "@/src/components/shell/ProjectPinButton";
@@ -45,7 +45,7 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
   notice?: ReactNode;
   /** A section above the cards (such as Recent); the cards then get an "All projects" heading. */
   lead?: ReactNode;
-  /** Sections below the folders (recent handoffs). */
+  /** Sections below the cards (recent handoffs). */
   after?: ReactNode;
   /** Up to three people who published in each project, for the folder avatars. */
   contributors?: Map<string, Array<{ name: string; image: string | null }>>;
@@ -104,11 +104,11 @@ export function ProjectsPane({ workspaceId, projects: unsorted, canManage = true
             createdAt: project.createdAt,
             updatedAt: project.updatedAt ?? null,
             pinOrder: pinnedIds.indexOf(project.id),
-            card: <ProjectFolder {...folder} />,
+            card: <ProjectTile {...folder} handoffCount={project.handoffCount} versionCount={project.versionCount} />,
             row: <ProjectRow {...folder} />,
           };
         })}
-        trailing={<li><ProjectFolder {...playground} /></li>}
+        trailing={<li><ProjectTile {...playground} handoffCount={1} subtitle={playground.meta} versionCount={2} /></li>}
         trailingRow={<ProjectRow {...playground} />}
       />
       {after}
