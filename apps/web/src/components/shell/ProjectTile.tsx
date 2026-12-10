@@ -31,7 +31,7 @@ export function ProjectTile({ href, name, theme, logo, contributors, updatedAt, 
   logo?: string | null;
   contributors: Array<{ name: string; image: string | null }>;
   updatedAt: string | null;
-  /** Beside the name, such as "2 new versions". */
+  /** Beside the logo, such as "2 new versions". */
   badge?: ReactNode;
   /** Pin and more buttons, shown on hover. */
   actions?: ReactNode;
@@ -47,24 +47,23 @@ export function ProjectTile({ href, name, theme, logo, contributors, updatedAt, 
           <span className="project-tile-glow" />
           <span className="project-tile-streak" />
         </div>
-        <span className="project-tile-logo"><TileMark name={name} src={logo} /></span>
+        <span className="project-tile-logo">
+          {badge ? <span className="project-tile-badge">{badge}</span> : null}
+          <TileMark name={name} src={logo} />
+        </span>
         <div className="project-tile-panel">
-          <div className="project-tile-label">
-            <h3 className="project-tile-name"><Link className="project-tile-link" href={href}>{name}</Link></h3>
+          {/* The name sits in the folder's tab; everything else below the step, at full width. */}
+          <h3 className="project-tile-name"><Link className="project-tile-link" href={href}>{name}</Link></h3>
+          <div className="project-tile-info">
             <p className="project-tile-subtitle">
               {subtitle ?? (updatedAt ? <>Updated <LocalTime format="ago" iso={updatedAt} /></> : "No handoffs yet")}
             </p>
+            {contributors.length ? (
+              <span className="project-tile-faces">
+                {contributors.map((person) => <Avatar key={person.name} name={person.name} size={20} src={person.image} />)}
+              </span>
+            ) : null}
           </div>
-          {badge || contributors.length ? (
-            <span className="project-tile-side">
-              {badge}
-              {contributors.length ? (
-                <span className="project-tile-faces">
-                  {contributors.map((person) => <Avatar key={person.name} name={person.name} size={22} src={person.image} />)}
-                </span>
-              ) : null}
-            </span>
-          ) : null}
           <div className="project-tile-figures">
             <p><span className="project-tile-count">{twoDigits(handoffCount)}</span> <span className="project-tile-unit">{handoffCount === 1 ? "Handoff" : "Handoffs"}</span></p>
             <p className="project-tile-versions">{versionCount} {versionCount === 1 ? "Version" : "Versions"}</p>
