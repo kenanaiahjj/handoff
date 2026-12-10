@@ -1,8 +1,8 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Pool } from "pg";
-import { createPgConfig } from "@electric-sql/pglite/node-postgres";
+import { Client, Pool } from "pg";
+import { createPgConfig, PglitePgConnection } from "@electric-sql/pglite/node-postgres";
 import { PGlite } from "@electric-sql/pglite";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../../");
@@ -13,7 +13,16 @@ const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url))
  */
 export async function createPostgresTestDatabase({ seed = false } = {}) {
   const postgres = await PGlite.create();
-  const pool = new Pool(createPgConfig(postgres));
+  // PGlite's adapter gives every pooled client the same connection object. After any SQL error the
+  // pool discards that client and ends its connection, which also cuts off the next client that
+  // reuses it ("Connection terminated", then mismatched replies or a hang). One connection per
+  // client keeps an error confined to the query that caused it.
+  class PgliteClient extends Client {
+    constructor(config) {
+      super({ ...config, connection: new PglitePgConnection({ pglite: postgres }) });
+    }
+  }
+  const pool = new Pool({ ...createPgConfig(postgres), Client: PgliteClient });
 
   try {
     await postgres.exec(`

@@ -47,3 +47,27 @@ test("PostgreSQL test databases are isolated and load the production schema", as
     await Promise.all([left.close(), right.close()]);
   }
 });
+
+test("a failed query fails on its own and the database keeps working", async () => {
+  const { pool, close } = await createPostgresTestDatabase();
+  try {
+    await pool.query("CREATE TABLE recovery_check (id integer PRIMARY KEY)");
+    await pool.query("INSERT INTO recovery_check VALUES ($1)", [1]);
+    await assert.rejects(pool.query("INSERT INTO recovery_check VALUES ($1)", [1]), /duplicate key/);
+    await assert.rejects(pool.query("SELECT missing_column FROM recovery_check"), /does not exist/);
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await assert.rejects(client.query("SELECT 1 / 0"), /division by zero/);
+      await client.query("ROLLBACK");
+    } finally {
+      client.release();
+    }
+
+    const { rows } = await pool.query("SELECT count(*)::integer AS count FROM recovery_check");
+    assert.deepEqual(rows, [{ count: 1 }]);
+  } finally {
+    await close();
+  }
+});
