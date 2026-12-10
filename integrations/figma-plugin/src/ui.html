@@ -362,13 +362,12 @@
         <div class="field">
           <label for="capture-scope" class="sr-only">Capture scope</label>
           <select id="capture-scope" aria-describedby="scope-help">
-            <option value="selected">Selection · frames or sections you pick</option>
-            <option value="page-merge">Merge page · add and update its screens</option>
-            <option value="page">Replace with page · only this page’s screens</option>
-            <option value="file">Entire file · every page</option>
+            <option value="selected">Only what I select</option>
+            <option value="page-merge">This page · keep other screens</option>
+            <option value="page">This page only · remove other screens</option>
           </select>
           <p id="selection-info" class="selection-info" aria-live="polite"></p>
-          <p id="scope-help" class="hint">Captures the frames you select. A section replaces that section in Handoff.</p>
+          <p id="scope-help" class="hint">Captures the frames and sections you select. A selected section replaces that section in Handoff. Everything else in Handoff stays.</p>
         </div>
         <div id="page-exclusions" class="field" hidden>
           <label for="excluded-sections">Skip these sections</label>

@@ -144,12 +144,10 @@ function updatePageExclusionsVisibility() {
   const isPageScope = scopeInput.value === "page" || scopeInput.value === "page-merge";
   pageExclusions.hidden = !isPageScope;
   scopeHelp.textContent = scopeInput.value === "page-merge"
-    ? "Adds and updates this page’s screens. Other screens in Handoff stay."
+    ? "Captures every section and top-level frame on this page. New screens are added and changed ones updated. Screens in Handoff that aren’t on this page stay."
     : scopeInput.value === "page"
-      ? "The new version shows only this page’s screens."
-      : scopeInput.value === "file"
-        ? "Every page in the file. Takes longer on big files."
-        : "Captures the frames you select. A section replaces that section in Handoff.";
+      ? "Captures every section and top-level frame on this page. The new version has only these screens: anything in Handoff that isn’t on this page is left out of it."
+      : "Captures the frames and sections you select. A selected section replaces that section in Handoff. Everything else in Handoff stays.";
   renderSelectionInfo();
 }
 
@@ -175,8 +173,6 @@ function renderSelectionInfo() {
     ].filter(Boolean);
     empty = parts.length === 0;
     text = empty ? "Nothing selected. Select frames or a section on the canvas." : `${parts.join(" · ")} selected`;
-  } else if (scopeInput.value === "file") {
-    text = `${plural(state.pageCount, "page")} in this file`;
   } else {
     const parts = [plural(state.pageFrames, "frame"), state.pageSections ? plural(state.pageSections, "section") : ""].filter(Boolean);
     empty = state.pageFrames + state.pageSections === 0;

@@ -81,7 +81,7 @@ function destinationKey() {
 function scopeKey() {
   return `asbir-capture-scope:${figma.fileKey ?? figma.root.name}`;
 }
-const captureScopes = ["selected", "page-merge", "page", "file"];
+const captureScopes = ["selected", "page-merge", "page"];
 
 async function handleAccountMessage(data: Record<string, unknown>) {
   if (data.type === "open-sign-in") {
