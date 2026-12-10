@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -63,11 +63,33 @@ process.env.SUPABASE_STORAGE_BUCKET = process.env.SUPABASE_STORAGE_BUCKET?.trim(
 process.env.ASBIR_COMPANY_NAME = process.env.ASBIR_COMPANY_NAME?.trim() || "Asbir Tech";
 process.env.ASBIR_ALLOWED_EMAIL_DOMAINS = process.env.ASBIR_ALLOWED_EMAIL_DOMAINS?.trim() || "lmf.ventures,plxrmedia.com";
 
-const localPostgres = await startLocalPostgres({
-  dataDirectory: path.join(dataDirectory, "postgres"),
-  port: databasePort,
-  seed: !importLocalSqlite,
-});
+const postgresDirectory = path.join(dataDirectory, "postgres");
+
+/**
+ * PGlite writes straight into apps/web/data/postgres. If the dev server is killed mid-write (closing
+ * the terminal, a force-quit, a crash) the folder can be left unreadable and PGlite aborts on open with
+ * "RuntimeError: Aborted()". It's local test data rebuilt from the SQLite file and seed, so move the
+ * damaged folder aside (kept, not deleted) and start a fresh one instead of refusing to run.
+ */
+async function openLocalPostgres() {
+  const options = { dataDirectory: postgresDirectory, port: databasePort, seed: !importLocalSqlite };
+  try {
+    return await startLocalPostgres(options);
+  } catch (error) {
+    const unreadable = error instanceof Error && error.constructor.name === "RuntimeError" && /Aborted/.test(error.message);
+    if (!unreadable || !existsSync(postgresDirectory)) throw error;
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const damagedDirectory = path.join(dataDirectory, `postgres-damaged-${stamp}`);
+    await rename(postgresDirectory, damagedDirectory);
+    process.stdout.write(
+      `Local PostgreSQL in ${postgresDirectory} could not be opened (probably the dev server was killed mid-write).\n` +
+        `Moved it to ${damagedDirectory} and starting a fresh local database.\n`,
+    );
+    return startLocalPostgres(options);
+  }
+}
+
+const localPostgres = await openLocalPostgres();
 
 /**
  * The SQLite file seeds local PostgreSQL once. After that PostgreSQL is the source of truth: using the
@@ -117,17 +139,38 @@ if (importLocalSqlite && await sqliteAlreadyImported(localPostgres.database)) {
     } finally {
       await pool.end();
     }
-    if (!summary.ok) {
-      throw new Error(`Local SQLite import found ${summary.objects.localIssues.length} missing or damaged object files.`);
+    if (summary.ok) {
+      await recordSqliteImport(localPostgres.database);
+      process.stdout.write(
+        `Imported local SQLite data: ${summary.completedTables} tables; verified ${summary.objects.reused + summary.objects.copied} assets.\n`,
+      );
+    } else {
+      // The importer is the production migration tool and refuses to write anything while files are
+      // missing. Locally that shouldn't block the app: start from the seed data instead, and remember
+      // the decision so later restarts don't try again.
+      await localPostgres.database.exec(await readFile(path.join(repositoryRoot, "supabase/seed.sql"), "utf8"));
+      await recordSqliteImport(localPostgres.database);
+      process.stdout.write(
+        `Skipped the local SQLite import: ${summary.objects.localIssues.length} referenced files are missing from ${sourceObjectDirectory}.\n` +
+          "Started from the seed data (Local Test Workspace) instead.\n",
+      );
     }
-    await recordSqliteImport(localPostgres.database);
-    process.stdout.write(
-      `Imported local SQLite data: ${summary.completedTables} tables; verified ${summary.objects.reused + summary.objects.copied} assets.\n`,
-    );
   } catch (error) {
     await localPostgres.close();
     throw error;
   }
+}
+
+// A fresh seed database gets a sample handoff (Playground screens, three versions including a
+// "Fixes a mistake" one), so there is something real to click through. Never blocks startup.
+try {
+  const { seedLocalSample } = await import("./seed-local-sample.mjs");
+  const result = await seedLocalSample();
+  if (result.created) process.stdout.write("Added the sample handoff \"Penny (sample)\" to Local Test Project.\n");
+  const { getDatabasePool } = await import("../apps/web/src/server/db.ts");
+  await getDatabasePool().end();
+} catch (error) {
+  process.stdout.write(`Could not add the sample handoff (the app still starts): ${error instanceof Error ? error.message : error}\n`);
 }
 
 const nextBinary = path.join(repositoryRoot, "node_modules/next/dist/bin/next");
@@ -137,8 +180,9 @@ const next = spawn(process.execPath, [nextBinary, "dev", "--hostname", "127.0.0.
   stdio: "inherit",
 });
 
-process.once("SIGINT", () => next.kill("SIGINT"));
-process.once("SIGTERM", () => next.kill("SIGTERM"));
+// Stop Next.js first, then close PGlite below, so the database files are written out cleanly.
+// SIGHUP is closing the terminal window.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => next.kill(signal));
 
 let exitCode = 0;
 try {

@@ -16,6 +16,13 @@ npm run dev
 
 `npm run dev` starts the app with a persistent local PostgreSQL-compatible database, local file storage, sample workspace and project, and the development sign-in bypass. It does not require Docker or Supabase credentials. The local database and files live under `data/`.
 
+What you get at http://localhost:3000:
+
+- You're signed in as Local Test User (owner). The "View as" switch in the sidebar shows the app as a reviewer.
+- Local Test Project holds "Penny (sample)", built from the Playground screens: versions 1.0, 1.1 and 1.1.1, where 1.1.1 is a "Fixes a mistake" version compared with 1.0. It's added on startup whenever it's missing.
+- If `apps/web/data/postgres` can't be opened (usually because the server was killed mid-write), it's moved to `postgres-damaged-<time>` and a fresh database is started. Stop the server with Ctrl-C so the database closes cleanly.
+- An old `asbir-handoff.sqlite` in `apps/web/data` is imported once if all its image files are present; otherwise the seed data is used.
+
 To use a local Supabase stack instead, start its services and run the app against them:
 
 ```sh
