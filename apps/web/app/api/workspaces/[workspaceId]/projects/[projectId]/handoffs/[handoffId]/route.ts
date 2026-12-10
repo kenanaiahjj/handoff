@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { deleteHandoff, listHandoffVersions, renameHandoff, setHandoffArchived } from "@/src/server/repositories/handoffs";
-import { objectStore } from "@/src/server/storage/supabase-object-store";
+import { deleteObjectsOrQueue } from "@/src/server/services/storage-delete-queue";
 import { isUniqueConstraintViolation } from "@/src/server/db";
 import { requireWorkspaceRoleStrict, WorkspaceAccessError } from "@/src/server/workspace-access";
 
@@ -63,8 +63,7 @@ export async function DELETE(request: Request, context: HandoffRoute) {
     const deleted = await deleteHandoff({ workspaceId, projectId, handoffId });
     if (!deleted) return Response.json({ error: "Handoff not found." }, { status: 404 });
 
-    const cleanup = await Promise.allSettled(deleted.unreferencedObjectKeys.map((key) => objectStore.delete(key)));
-    const cleanupPending = cleanup.filter((result) => result.status === "rejected").length;
+    const cleanupPending = await deleteObjectsOrQueue(deleted.unreferencedObjectKeys);
     return Response.json({ deleted: true, cleanupPending }, { status: 200 });
   } catch (error) {
     if (error instanceof WorkspaceAccessError) {

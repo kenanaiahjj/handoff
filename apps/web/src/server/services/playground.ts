@@ -5,7 +5,7 @@ import { createSnapshotEnvelope } from "@asbir/snapshot-contract";
 import { getDatabase } from "../db";
 import { deleteHandoff, publishHandoffVersion } from "../repositories/handoffs";
 import { createHandoffVersion, type VersionAssetInput } from "../repositories/versions";
-import { objectStore } from "../storage/supabase-object-store";
+import { deleteObjectsOrQueue } from "./storage-delete-queue";
 import type { HandoffInviteRole } from "./handoff-sharing";
 
 /**
@@ -186,7 +186,7 @@ export function ensurePlayground() {
     // Out of date or abandoned: start over.
     if (current) {
       const removed = await deleteHandoff({ workspaceId, projectId, handoffId });
-      await Promise.all((removed?.unreferencedObjectKeys ?? []).map((key) => objectStore.delete(key).catch(() => undefined)));
+      await deleteObjectsOrQueue(removed?.unreferencedObjectKeys ?? []);
     }
     if (!(await build(bundle))) throw new PlaygroundBuildingError();
   })();

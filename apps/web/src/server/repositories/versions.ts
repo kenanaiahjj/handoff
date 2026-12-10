@@ -10,6 +10,7 @@ import {
 import { getDatabase } from "../db";
 import { compressSnapshot, readSnapshotJson, storeCompressedSnapshot, type CompressedSnapshot } from "../storage/snapshot-store";
 import { objectStore } from "../storage/supabase-object-store";
+import { deleteObjectsOrQueue } from "../services/storage-delete-queue";
 import {
   assertReusableAssetReferences,
   deleteHandoffVersionInDatabase,
@@ -396,7 +397,8 @@ export async function createHandoffVersion(input: CreateHandoffVersionInput) {
     await insertVersion();
     return { handoffId: newHandoffId, versionId };
   } catch (error) {
-    await Promise.all(writtenObjectKeys.map((key) => objectStore.delete(key)));
+    // Files this failed publish wrote; deleting them must not hide the real error.
+    await deleteObjectsOrQueue(writtenObjectKeys);
     throw error;
   }
 }

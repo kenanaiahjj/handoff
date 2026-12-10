@@ -1,11 +1,12 @@
 import { cleanupCaptureUploads } from "@/src/server/services/capture-cleanup";
 import { deleteStaleConnectRequests } from "@/src/server/repositories/figma-plugin-connections";
+import { retryPendingStorageDeletes } from "@/src/server/services/storage-delete-queue";
 
 export const maxDuration = 300;
 
 /**
- * Daily cleanup (17:00 UTC, 1 AM GMT+8) of Figma capture uploads that will never be saved, run by Vercel Cron (see
- * vercel.json). Vercel sends "Authorization: Bearer $CRON_SECRET"; without it the route refuses.
+ * Daily cleanup (17:00 UTC, 1 AM GMT+8) of Figma capture uploads that will never be saved, and retries of Storage
+ * deletes that failed earlier, run by Vercel Cron (see vercel.json). Vercel sends "Authorization: Bearer $CRON_SECRET"; without it the route refuses.
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET?.trim();
@@ -14,5 +15,9 @@ export async function GET(request: Request) {
   }
   const result = await cleanupCaptureUploads();
   const staleSignIns = await deleteStaleConnectRequests().catch(() => 0);
-  return Response.json({ ...result, staleSignIns });
+  const storageRetries = await retryPendingStorageDeletes().catch((error) => {
+    console.warn("[storage] Retrying queued deletes failed:", error instanceof Error ? error.message : error);
+    return null;
+  });
+  return Response.json({ ...result, staleSignIns, storageRetries });
 }

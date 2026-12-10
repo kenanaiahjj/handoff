@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { deleteProject, renameProject, setProjectFolderColor } from "@/src/server/repositories/projects";
-import { objectStore } from "@/src/server/storage/supabase-object-store";
+import { deleteObjectsOrQueue } from "@/src/server/services/storage-delete-queue";
 import { isUniqueConstraintViolation } from "@/src/server/db";
 import { folderThemes } from "@/src/components/shell/folder-theme";
 import { managerRoles, requireWorkspaceRole, WorkspaceAccessError } from "@/src/server/workspace-access";
@@ -48,8 +48,8 @@ export async function DELETE(request: Request, context: ProjectRoute) {
     await requireWorkspaceRole(request, workspaceId, managerRoles);
     const deleted = await deleteProject({ workspaceId, projectId });
     if (!deleted) return Response.json({ error: "Project not found." }, { status: 404 });
-    const cleanup = await Promise.allSettled([...new Set(deleted.unreferencedObjectKeys)].map((key) => objectStore.delete(key)));
-    return Response.json({ deleted: true, handoffCount: deleted.handoffCount, cleanupPending: cleanup.filter((result) => result.status === "rejected").length });
+    const cleanupPending = await deleteObjectsOrQueue(deleted.unreferencedObjectKeys);
+    return Response.json({ deleted: true, handoffCount: deleted.handoffCount, cleanupPending });
   } catch (error) {
     return accessError(error);
   }
