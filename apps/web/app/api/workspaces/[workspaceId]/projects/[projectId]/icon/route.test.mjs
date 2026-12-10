@@ -90,6 +90,8 @@ await pool.query(`
   );
 `);
 await pool.query(readFileSync(new URL("../../../../../../../src/server/migrations/0024_project_icons.sql", import.meta.url), "utf8").replaceAll("BLOB", "BYTEA"));
+// Added later in supabase/migrations/20261202120000_project_icon_folder_color.sql.
+await pool.query("ALTER TABLE project_icon ADD COLUMN folder_color TEXT");
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const projectId = "10000000-0000-4000-8000-000000000001";

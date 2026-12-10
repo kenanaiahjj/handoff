@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createPostgresTestFixture } from "../../../../../../../../../src/server/test-support/postgres-test-fixture.mjs";
+import { reviewPath } from "@/src/lib/review-links.ts";
 
 const priorSecret = process.env.BETTER_AUTH_SECRET;
 const priorBaseUrl = process.env.BETTER_AUTH_URL;
@@ -29,7 +30,8 @@ await pool.query(`
     published_version_id TEXT,
     published_at TEXT,
     published_by_user_id TEXT,
-    sharing_mode TEXT NOT NULL
+    sharing_mode TEXT NOT NULL,
+    archived_at TEXT
   );
   CREATE TABLE handoff_invite (
     id TEXT NOT NULL PRIMARY KEY,
@@ -135,14 +137,16 @@ after(async () => {
 test("revoking a public link invalidates the old URL and outstanding invitations", async () => {
   const response = await updateSharing(request({ mode: "workspace", revokePublicLink: true }), context);
   const payload = await response.json();
-  const handoff = await database.prepare("SELECT review_share_id AS reviewShareId, sharing_mode AS mode FROM handoff WHERE id = ?").get(handoffId);
+  const handoff = await database.prepare("SELECT name, review_share_id AS reviewShareId, review_link_code AS reviewLinkCode, sharing_mode AS mode FROM handoff WHERE id = ?").get(handoffId);
   const invite = await database.prepare("SELECT revoked_at AS revokedAt FROM handoff_invite WHERE id = ?").get("invite-1");
 
   assert.equal(response.status, 200);
   assert.equal(handoff.mode, "workspace");
   assert.notEqual(handoff.reviewShareId, publicShareId);
   assert.equal(invite.revokedAt !== null, true);
-  assert.equal(payload.reviewUrl, `http://localhost:3000/review/${handoff.reviewShareId}`);
+  // Rotating also issues a fresh readable link code, so the address is /review/<name>-<code>.
+  assert.ok(handoff.reviewLinkCode);
+  assert.equal(payload.reviewUrl, `http://localhost:3000${reviewPath(handoff)}`);
   assert.deepEqual(payload.invites, []);
 
   await updateSharing(request({ mode: "anyone" }), context);

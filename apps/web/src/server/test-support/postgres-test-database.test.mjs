@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { createPostgresTestDatabase } from "./postgres-test-database.mjs";
+
+const migrationsDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../../supabase/migrations");
+
+/** Tables the migrations leave behind, read from their CREATE/DROP TABLE lines in order. */
+async function tablesFromMigrations() {
+  const tables = new Set();
+  for (const name of (await readdir(migrationsDirectory)).filter((file) => file.endsWith(".sql")).sort()) {
+    const sql = await readFile(path.join(migrationsDirectory, name), "utf8");
+    // Quoted names keep their case ("oauthClient"); unquoted ones fold to lower case, as in Postgres.
+    for (const [, verb, quoted, bare] of sql.matchAll(/\b(create|drop)\s+table\s+(?:if\s+(?:not\s+)?exists\s+)?(?:public\.)?(?:"([^"]+)"|([a-z_][a-z0-9_]*))/gi)) {
+      const table = quoted ?? bare.toLowerCase();
+      if (verb.toLowerCase() === "create") tables.add(table);
+      else tables.delete(table);
+    }
+  }
+  return [...tables].sort();
+}
 
 test("PostgreSQL test databases are isolated and load the production schema", async () => {
   const left = await createPostgresTestDatabase();
@@ -16,12 +36,13 @@ test("PostgreSQL test databases are isolated and load the production schema", as
     assert.deepEqual(rows, []);
 
     const { rows: relations } = await left.pool.query(`
-      SELECT count(*)::integer AS count
+      SELECT table_name AS name
       FROM information_schema.tables
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+      ORDER BY table_name
     `);
-    // Every migration: 35 existing tables, three chunked-snapshot tables, the two profile tables, comment images, and the naming handbook.
-    assert.equal(relations[0].count, 46);
+    // Every table the migrations create (minus ones they drop), and nothing else.
+    assert.deepEqual(relations.map((row) => row.name).sort(), await tablesFromMigrations());
   } finally {
     await Promise.all([left.close(), right.close()]);
   }
