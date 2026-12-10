@@ -177,20 +177,6 @@ function getLocationHash() {
   return window.location.hash;
 }
 
-// The change summary can be hidden per version for this browser tab.
-function subscribeToSummaryDismissals(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  return () => window.removeEventListener("storage", onChange);
-}
-
-function readSummaryDismissal(key: string) {
-  try {
-    return sessionStorage.getItem(key) === "1";
-  } catch {
-    return false;
-  }
-}
-
 function getServerLocationHash() {
   return "";
 }
@@ -383,18 +369,6 @@ export function HandoffCanvas({
   const openIndex = metadata.versions.findIndex((version) => version.id === metadata.selectedVersionId);
   const newerPublished = latestPublished && latestPublished.versionId !== metadata.selectedVersionId
     && (publishedIndex === -1 || openIndex === -1 || publishedIndex < openIndex) ? latestPublished : null;
-  const summaryDismissKey = `asbir-changes-dismissed:${metadata.selectedVersionId}`;
-  const storedDismissal = useSyncExternalStore(subscribeToSummaryDismissals, () => readSummaryDismissal(summaryDismissKey), () => false);
-  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
-  const summaryDismissed = storedDismissal || dismissedKey === summaryDismissKey;
-  function dismissSummary() {
-    setDismissedKey(summaryDismissKey);
-    try {
-      sessionStorage.setItem(summaryDismissKey, "1");
-    } catch {
-      // Storage blocked: it stays hidden until the page reloads.
-    }
-  }
 
   const closeSearchPanel = useCallback(() => {
     setSearchOpen(false);
@@ -2096,7 +2070,9 @@ export function HandoffCanvas({
           <Link className="dial-button shrink-0 px-3 py-1.5 text-[12px]" href={versionHref(newerPublished.versionId)}>Open it</Link>
         </div>
       ) : null}
-      {comparisonSummary && !summaryDismissed && (
+      {/* The change summary always shows when this version changed anything: it is the way into
+          Review changes and List view, so it has no close button. */}
+      {comparisonSummary && (
         comparisonSummary.changed > 0 || comparisonSummary.added > 0 || comparisonSummary.removed > 0 ||
         comparisonSummary.onlyInAfterCapture > 0 || comparisonSummary.onlyInBeforeCapture > 0 || comparisonSummary.changeCount > 0
       ) ? (
@@ -2173,15 +2149,6 @@ export function HandoffCanvas({
             Review changes
           </button>
           </span> : null}
-          <button
-            aria-label="Hide this summary for this version"
-            className="grid size-7 shrink-0 place-items-center rounded-[7px] text-foreground-subtle hover:bg-white/[0.06] hover:text-foreground"
-            onClick={dismissSummary}
-            title="Hide for this version (Compare in the toolbar still shows the changes)"
-            type="button"
-          >
-            <svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" /></svg>
-          </button>
           </span>
         </div>
       ) : null}
