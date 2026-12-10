@@ -438,10 +438,21 @@ function ThreadCard({
             {canResolve ? <ResolveButton onToggle={onResolve} resolved={Boolean(comment.resolvedAt)} /> : null}
           </span>
         </div>
-        <button className="ml-[38px] mt-2 flex max-w-[calc(100%-38px)] items-center gap-1 text-[11px] text-foreground-subtle hover:text-foreground" onClick={onSelect} title="Show on canvas" type="button">
-          <svg aria-hidden="true" className="size-3 shrink-0" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" viewBox="0 0 16 16"><path d="M8 14s4.5-4.2 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 9.8 8 14 8 14Z" /><circle cx="8" cy="6.5" r="1.5" /></svg>
-          <span className="truncate">{frameLabel}{comment.sourceNodeId ? " · element" : ""}</span>
-        </button>
+        <div className="ml-[38px] mt-2 flex max-w-[calc(100%-38px)] items-center gap-1.5 text-[11px] text-foreground-subtle">
+          {comment.screenGone ? (
+            <span className="truncate" title="This screen isn't in this version">{comment.screenName || "Screen"} · not in this version</span>
+          ) : (
+            <button className="flex min-w-0 items-center gap-1 hover:text-foreground" onClick={onSelect} title="Show on canvas" type="button">
+              <svg aria-hidden="true" className="size-3 shrink-0" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" viewBox="0 0 16 16"><path d="M8 14s4.5-4.2 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 9.8 8 14 8 14Z" /><circle cx="8" cy="6.5" r="1.5" /></svg>
+              <span className="truncate">{frameLabel}{comment.sourceNodeId ? " · element" : ""}</span>
+            </button>
+          )}
+          {comment.carriedFromVersionLabel ? (
+            <span className="shrink-0 rounded-full border border-white/[0.08] px-1.5 leading-4" title="Left on an earlier version and still open when this one was made">
+              from v{comment.carriedFromVersionLabel.split(" · ")[0].replace(/^v/i, "")}
+            </span>
+          ) : null}
+        </div>
 
         {replies.length || canWrite ? (
           <div className="ml-[38px] mt-3 space-y-3 border-l border-white/[0.08] pl-3">

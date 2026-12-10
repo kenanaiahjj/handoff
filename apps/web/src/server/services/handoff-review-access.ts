@@ -29,6 +29,11 @@ export async function getVisiblePublishedReviewVersion(handoff: PublishedReviewH
   return version?.handoffId === handoff.id ? version : null;
 }
 
+/** Versions whose open comment threads a review link may carry onto the version it shows. */
+export async function reviewCarryVersionIds(handoff: PublishedReviewHandoff) {
+  return (await listVisiblePublishedReviewVersions(handoff)).map((version) => version.id);
+}
+
 /** Same check without loading the capture, for requests that don't read it. */
 export async function getVisiblePublishedReviewVersionRecord(handoff: PublishedReviewHandoff, versionId: string) {
   if (!(await listVisiblePublishedReviewVersions(handoff)).some((version) => version.id === versionId)) return null;

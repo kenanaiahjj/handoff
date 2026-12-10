@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getDatabase } from "../db";
 import { sniffImageType } from "./project-icons";
+import { visibleCommentIdsSql, type VisibleCommentsInput } from "../repositories/comments";
 
 /** The browser shrinks screenshots before uploading; this leaves room under the 4.5 MB request limit. */
 export const commentAttachmentMaxBytes = 3 * 1024 * 1024;
@@ -68,17 +69,20 @@ export async function attachToComment(input: { workspaceId: string; versionId: s
   }
 }
 
-export async function listCommentAttachments(workspaceId: string, versionId: string) {
+/** Images of these comments. Looked up by comment, since a thread carried over from an earlier
+ *  version keeps the images it was posted with. */
+export async function listCommentAttachments(workspaceId: string, commentIds: readonly string[]) {
+  if (!commentIds.length) return new Map<string, CommentAttachment[]>();
   let rows: Array<CommentAttachment & { commentId: string }>;
   try {
     rows = (await getDatabase()
     .prepare(
       `SELECT id, comment_id AS commentId, content_type AS contentType, width, height
        FROM comment_attachment
-       WHERE workspace_id = ? AND handoff_version_id = ? AND comment_id IS NOT NULL
+       WHERE workspace_id = ? AND comment_id = ANY(?)
        ORDER BY created_at ASC`,
     )
-    .all(workspaceId, versionId)) as Array<CommentAttachment & { commentId: string }>;
+    .all(workspaceId, [...commentIds])) as Array<CommentAttachment & { commentId: string }>;
   } catch (error) {
     if (isMissingTable(error)) return new Map<string, CommentAttachment[]>();
     throw error;
@@ -89,18 +93,24 @@ export async function listCommentAttachments(workspaceId: string, versionId: str
 }
 
 /** Comments with their images, for the comment list endpoints. */
-export async function withAttachments<T extends { id: string }>(workspaceId: string, versionId: string, comments: T[]) {
-  const attachments = await listCommentAttachments(workspaceId, versionId);
+export async function withAttachments<T extends { id: string }>(workspaceId: string, comments: T[]) {
+  const attachments = await listCommentAttachments(workspaceId, comments.map((comment) => comment.id));
   return comments.map((comment) => ({ ...comment, attachments: attachments.get(comment.id) ?? [] }));
 }
 
-export async function getCommentAttachment(workspaceId: string, versionId: string, attachmentId: string) {
+/**
+ * An image this version may show: one uploaded on it (also before its comment is posted), or one
+ * on a comment this version shows, such as a thread carried over from an earlier version.
+ */
+export async function getCommentAttachment(input: VisibleCommentsInput & { attachmentId: string }) {
+  const visible = visibleCommentIdsSql(input);
   const row = (await getDatabase()
     .prepare(
       `SELECT content_type AS contentType, bytes FROM comment_attachment
-       WHERE id = ? AND workspace_id = ? AND handoff_version_id = ?`,
+       WHERE id = ? AND workspace_id = ?
+         AND (handoff_version_id = ? OR comment_id IN (${visible.sql}))`,
     )
-    .get(attachmentId, workspaceId, versionId)) as { contentType: AttachmentType; bytes: Buffer | Uint8Array } | undefined;
+    .get(input.attachmentId, input.workspaceId, input.versionId, ...visible.params)) as { contentType: AttachmentType; bytes: Buffer | Uint8Array } | undefined;
   return row ?? null;
 }
 

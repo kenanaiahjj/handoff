@@ -24,6 +24,12 @@ export type HandoffComment = {
   createdAt: string;
   /** Images posted with the comment, served from the comments endpoint. */
   attachments?: CommentAttachment[];
+  /** Set when the thread started on an earlier version and was still open when this one was made. */
+  carriedFromVersionLabel?: string | null;
+  /** A carried-over thread whose screen isn't in this version (no pin; listed only). */
+  screenGone?: boolean;
+  /** That screen's name in the earlier version. */
+  screenName?: string | null;
 };
 
 export type CommentAttachment = { id: string; contentType: string; width: number | null; height: number | null };

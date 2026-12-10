@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { attachToComment, withAttachments } from "@/src/server/services/comment-attachments";
-import { getDatabase } from "@/src/server/db";
-import { createHandoffComment, listHandoffComments } from "@/src/server/repositories/comments";
-import { getVisiblePublishedReviewVersion, getVisiblePublishedReviewVersionRecord, resolvePublishedReviewAccess } from "@/src/server/services/handoff-review-access";
+import { createHandoffComment, findVisibleThread, listVisibleComments } from "@/src/server/repositories/comments";
+import { placeCarriedComments } from "@/src/server/services/comment-carryover";
+import { getVisiblePublishedReviewVersion, getVisiblePublishedReviewVersionRecord, resolvePublishedReviewAccess, reviewCarryVersionIds } from "@/src/server/services/handoff-review-access";
 import { isStructuredSnapshot } from "@/src/server/services/diff";
 import type { SnapshotFrame } from "@asbir/snapshot-contract";
 import type { StoredSnapshot } from "@/src/server/repositories/versions";
@@ -71,7 +71,9 @@ export async function GET(request: Request, context: ReviewCommentsRoute) {
   if (!access?.decision.allowed) return accessError(access);
   const version = (await getVisiblePublishedReviewVersionRecord(access.handoff, versionId));
   if (!version) return Response.json({ error: "Handoff version not found." }, { status: 404 });
-  return Response.json({ comments: await withAttachments(access.handoff.workspaceId, versionId, (await listHandoffComments({ workspaceId: access.handoff.workspaceId, versionId })) as Array<{ id: string }>) }, { headers: { "Cache-Control": "no-store" } });
+  const workspaceId = access.handoff.workspaceId;
+  const comments = await placeCarriedComments(versionId, await listVisibleComments({ workspaceId, versionId, carryFromVersionIds: await reviewCarryVersionIds(access.handoff) }));
+  return Response.json({ comments: await withAttachments(workspaceId, comments) }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request, context: ReviewCommentsRoute) {
@@ -85,17 +87,14 @@ export async function POST(request: Request, context: ReviewCommentsRoute) {
   if (!parsed.success) return Response.json({ error: "Enter a comment with at most 4,000 characters." }, { status: 400 });
 
   let anchor: CommentAnchor | null;
-  let parentCommentId = parsed.data.parentCommentId ?? null;
+  const parentCommentId = parsed.data.parentCommentId ?? null;
+  // A reply is stored with its thread, which may have started on an earlier version.
+  let commentVersionId = versionId;
   if (parentCommentId) {
-    const root = (await getDatabase()
-      .prepare(
-        `SELECT frame_id AS frameId, source_node_id AS sourceNodeId, x, y
-         FROM handoff_comment
-         WHERE id = ? AND workspace_id = ? AND handoff_version_id = ? AND parent_comment_id IS NULL`,
-      )
-      .get(parentCommentId, access.handoff.workspaceId, versionId)) as CommentAnchor | undefined;
+    const root = await findVisibleThread({ workspaceId: access.handoff.workspaceId, versionId, commentId: parentCommentId, carryFromVersionIds: await reviewCarryVersionIds(access.handoff) });
     if (!root) return Response.json({ error: "The comment thread was not found." }, { status: 404 });
-    anchor = root;
+    anchor = { frameId: root.frameId, sourceNodeId: root.sourceNodeId, x: root.x, y: root.y };
+    commentVersionId = root.versionId;
   } else {
     anchor = snapshotAnchor(version.snapshot, parsed.data);
     if (!anchor) return Response.json({ error: "Choose a valid point on a frame before posting the comment." }, { status: 400 });
@@ -114,7 +113,7 @@ export async function POST(request: Request, context: ReviewCommentsRoute) {
 
   const created = (await createHandoffComment({
     workspaceId: access.handoff.workspaceId,
-    versionId,
+    versionId: commentVersionId,
     ...anchor,
     parentCommentId,
     body: parsed.data.body,

@@ -9,7 +9,7 @@ export async function GET(request: Request, context: AttachmentRoute) {
   const { workspaceId, handoffId, versionId, attachmentId } = await context.params;
   try {
     await requireHandoffAccess(request, { workspaceId, handoffId });
-    const row = await getCommentAttachment(workspaceId, versionId, attachmentId);
+    const row = await getCommentAttachment({ workspaceId, versionId, attachmentId });
     if (!row) return Response.json({ error: "Image not found." }, { status: 404 });
     return attachmentResponse(row);
   } catch (error) {

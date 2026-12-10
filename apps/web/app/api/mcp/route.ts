@@ -4,7 +4,8 @@ import { typographyFromTextSegments, type SnapshotNode } from "@asbir/snapshot-c
 import { collectChangelogEvidence, createEvidenceLinkedDraft } from "@/src/server/ai/draft-changelog";
 import { generatedChangelogSchema } from "@/src/server/ai/schema";
 import { createChangelogDraft, listApprovedChangelogsForVersion } from "@/src/server/repositories/changelogs";
-import { createHandoffComment, listHandoffCommentsPage } from "@/src/server/repositories/comments";
+import { createHandoffComment, listVisibleCommentsPage } from "@/src/server/repositories/comments";
+import { placeCarriedComments } from "@/src/server/services/comment-carryover";
 import { listFindingStates } from "@/src/server/repositories/findings";
 import { listHandoffVersions, listHandoffVersionsPage, listHandoffs, listHandoffsPage } from "@/src/server/repositories/handoffs";
 import { getProject, listProjects, listProjectsPage } from "@/src/server/repositories/projects";
@@ -789,13 +790,14 @@ function registerReadTools(server: McpServer, workspaceId: string, viewer: McpVi
     title: "List handoff comments",
     annotations: readOnlyTool,
     outputSchema: pagedOutput("comments"),
-    description: "List a page of comments and replies attached to one immutable handoff version. Results are limited to 100; follow page.nextOffset while page.hasMore is true.",
+    description: "List a page of comments and replies on one immutable handoff version, including threads started on earlier versions that were still open when it was made (carriedFromVersionLabel names that version; screenGone means its screen is not in this version). Results are limited to 100; follow page.nextOffset while page.hasMore is true.",
     inputSchema: versionInput.extend(inventoryPageInput),
   }, async ({ projectId, handoffId, versionId, offset, limit }) => {
     try {
       (await loadVersion(workspaceId, { projectId, handoffId, versionId }));
-      const result = (await listHandoffCommentsPage({ workspaceId, versionId, offset, limit }));
-      return textResult({ comments: result.items, page: pageItems(result.items, result.total, offset, limit).page });
+      const result = (await listVisibleCommentsPage({ workspaceId, versionId, offset, limit }));
+      const comments = await placeCarriedComments(versionId, result.items);
+      return textResult({ comments, page: pageItems(comments, result.total, offset, limit).page });
     } catch (error) { return failure(error); }
   });
 

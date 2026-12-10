@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { setCommentResolved } from "@/src/server/repositories/comments";
-import { getVisiblePublishedReviewVersionRecord, resolvePublishedReviewAccess } from "@/src/server/services/handoff-review-access";
+import { getVisiblePublishedReviewVersionRecord, resolvePublishedReviewAccess, reviewCarryVersionIds } from "@/src/server/services/handoff-review-access";
 
 type ReviewCommentRoute = { params: Promise<{ shareId: string; versionId: string; commentId: string }> };
 
@@ -19,6 +19,7 @@ export async function PATCH(request: Request, context: ReviewCommentRoute) {
     commentId,
     resolved: parsed.data.resolved,
     updatedBy: access.session?.user.id ?? null,
+    carryFromVersionIds: await reviewCarryVersionIds(access.handoff),
   }));
   if (!updated) return Response.json({ error: "Comment thread not found." }, { status: 404 });
   return Response.json({ resolved: parsed.data.resolved });

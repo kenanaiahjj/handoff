@@ -1651,6 +1651,13 @@ export function HandoffCanvas({
   function selectComment(commentId: string) {
     const comment = comments.find((entry) => entry.id === commentId);
     if (!comment) return;
+    // A thread carried over from a screen this version doesn't have: show it in the list only.
+    if (comment.screenGone) {
+      setSelectedCommentId(comment.parentCommentId ?? comment.id);
+      setPendingPoint(null);
+      setPanelMode("comments");
+      return;
+    }
     setSelectedFrameId(comment.frameId);
     setSelectedCommentId(comment.parentCommentId ?? comment.id);
     setSelectedNodeId(comment.sourceNodeId);
