@@ -3459,9 +3459,7 @@ button.sidebar-tree-toggle:hover { color: #fff; }
 }
 /* Dividers stop short of the edges, like a list in a native app. */
 .dash-table-row + .dash-table-row::before { content: ""; position: absolute; left: 72px; right: 20px; top: 0; height: 1px; background: rgb(255 255 255 / 0.05); }
-.dash-table-row::after { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 2px; border-radius: 0 2px 2px 0; background: var(--folder); opacity: 0; transition: opacity 160ms ease; }
-.dash-table-row:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--folder) 9%, transparent), transparent 55%); }
-.dash-table-row:hover::after { opacity: 1; }
+.dash-table-row:hover { background: rgb(255 255 255 / 0.03); }
 .dash-row-icon {
   position: relative;
   display: grid;
