@@ -52,8 +52,17 @@ export default async function PluginConnectPage({ searchParams }: PluginConnectP
       subtitle={`Asbir Handoff Capture will send captures as you (${session.user.email}) to the projects you can edit.`}
       footnote={<>Only allow this if you just clicked Sign in in Figma. You can sign it out any time from Integrations → Figma.</>}
     >
-      <p className="text-[13px] text-foreground-muted">Check that the plugin shows this code:</p>
-      <p className="mb-5 mt-2 rounded-[10px] border border-border bg-surface-inset px-4 py-3 text-center font-mono text-[22px] font-semibold tracking-[0.18em] text-foreground">{connectRequest.code}</p>
+      <div className="mb-5 flex items-center justify-between gap-3 rounded-[10px] border border-border px-3.5 py-2.5">
+        <span className="text-[12px] text-foreground-muted">Check the plugin shows the same code</span>
+        <span aria-label={connectRequest.code} className="inline-flex items-center gap-1.5 font-mono text-[14px] font-medium -mr-[0.14em] tracking-[0.14em] text-foreground tabular-nums">
+          {connectRequest.code.split("-").map((part, index) => (
+            <span key={index} className="inline-flex items-center gap-1.5">
+              {index > 0 ? <i aria-hidden className="h-px w-1 bg-foreground-subtle" /> : null}
+              {part}
+            </span>
+          ))}
+        </span>
+      </div>
       <PluginConnectButtons requestId={connectRequest.id} />
     </AuthShell>
   );

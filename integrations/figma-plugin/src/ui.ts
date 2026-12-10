@@ -1757,7 +1757,9 @@ async function beginSignIn() {
   try {
     stopSignInPolling();
     signInRequest = await startSignIn(__ASBIR_HANDOFF_ORIGIN__);
-    signInCode.textContent = signInRequest.code;
+    // "ABCD-EFGH" reads as two quiet groups with a hairline between them; screen readers get the plain code.
+    signInCode.replaceChildren(...signInRequest.code.split("-").flatMap((part, index) => (index ? [document.createElement("i"), part] : [part])));
+    signInCode.setAttribute("aria-label", signInRequest.code);
     renderAccount();
     openSignInPage();
     setStatus("Waiting for you to click Allow in the browser…");

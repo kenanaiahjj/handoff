@@ -110,8 +110,11 @@
       .account-who strong { overflow: hidden; color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }
       .sign-in-intro { display: grid; gap: 4px; }
       .sign-in-intro strong { font-size: 13px; }
-      .sign-in-code { padding: 14px 10px; border-radius: var(--radius-surface); background: var(--surface-inset); text-align: center; font: 600 22px/1.2 var(--font-data); letter-spacing: .18em; }
-      .sign-in-code:empty { display: none; }
+      .sign-in-code { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius-surface); }
+      .sign-in-code-label { color: var(--foreground-subtle); font-size: 11px; }
+      .sign-in-code-value { display: inline-flex; align-items: center; gap: 6px; color: var(--foreground); font: 500 13px/1 var(--font-data); letter-spacing: .14em; margin-right: -.14em; font-variant-numeric: tabular-nums; }
+      .sign-in-code-value i { width: 4px; height: 1px; background: var(--foreground-subtle); }
+      .sign-in-code:has(.sign-in-code-value:empty) { display: none; }
       .waiting { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--foreground-subtle); font-size: 12px; }
       .waiting::before { content: ""; width: 12px; height: 12px; border: 1.5px solid var(--surface-strong); border-top-color: var(--foreground-muted); border-radius: 50%; animation: spin 900ms linear infinite; }
       @keyframes spin { to { transform: rotate(360deg); } }
@@ -285,7 +288,7 @@
               <strong>Confirm in your browser</strong>
               <p class="hint">Click Allow on the page that opened. It shows this same code.</p>
             </div>
-            <p id="sign-in-code" class="sign-in-code" aria-live="polite"></p>
+            <p class="sign-in-code"><span class="sign-in-code-label">Matching code</span><span id="sign-in-code" class="sign-in-code-value" aria-live="polite"></span></p>
             <p class="waiting">Waiting for you to allow it…</p>
             <div class="button-row">
               <button id="reopen-sign-in-button" class="secondary" type="button">Open browser again</button>
