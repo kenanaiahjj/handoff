@@ -2095,10 +2095,10 @@ export function HandoffCanvas({
             const edits = comparisonSummary.changeCount;
             return (
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-                <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 font-mono text-[11px] tabular-nums text-foreground-muted">
-                  <span>v{comparisonSummary.earlierVersionLabel}</span>
-                  <svg aria-hidden="true" className="size-3 text-foreground-subtle" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" viewBox="0 0 16 16"><path d="M3.5 8h9m-3-3 3 3-3 3" /></svg>
-                  <span className="text-foreground">v{metadata.versionLabel}</span>
+                {/* The version being viewed is already in the picker above, so only the baseline is named here. */}
+                <span className="inline-flex h-6 min-w-0 shrink items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 text-[11px] text-foreground-subtle" title={`Compared with v${comparisonSummary.earlierVersionLabel}`}>
+                  <span className="shrink-0">Since</span>
+                  <span className="truncate font-mono tabular-nums text-foreground-muted">v{comparisonSummary.earlierVersionLabel}</span>
                 </span>
                 {baselineChoice ? (
                   <button
