@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getDataDirectory } from "../db";
 import type { ObjectStore } from "./object-store";
@@ -112,6 +112,20 @@ export class LocalObjectStore implements ObjectStore {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw error;
     }
+  }
+
+  async exists(key: string) {
+    try {
+      await access(this.resolveKey(key));
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+  }
+
+  async deleteMany(keys: readonly string[]) {
+    for (const key of keys) await this.delete(key);
   }
 
   async delete(key: string) {

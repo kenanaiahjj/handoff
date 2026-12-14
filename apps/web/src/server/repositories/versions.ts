@@ -11,6 +11,7 @@ import { getDatabase } from "../db";
 import { compressSnapshot, readSnapshotJson, storeCompressedSnapshot, type CompressedSnapshot } from "../storage/snapshot-store";
 import { objectStore } from "../storage/supabase-object-store";
 import { deleteObjectsOrQueue } from "../services/storage-delete-queue";
+import { canMakeAssetVariant, makeAssetVariantsLater } from "../services/asset-variants";
 import {
   assertReusableAssetReferences,
   deleteHandoffVersionInDatabase,
@@ -419,6 +420,12 @@ export async function createHandoffVersion(input: CreateHandoffVersionInput) {
     });
 
     await insertVersion();
+    // Smaller copies of the screens this version uploaded, made now rather than when the canvas is
+    // first opened. Screens reused from an earlier version already have theirs.
+    const renderKeys = new Set(snapshot.frames.map((frame) => frame.renderAssetKey));
+    makeAssetVariantsLater(storedAssets
+      .filter(({ asset }) => (asset.uploadedObjectKey || asset.bytes) && renderKeys.has(asset.key) && canMakeAssetVariant(asset.contentType))
+      .map(({ objectKey }) => objectKey));
     return { handoffId: newHandoffId, versionId };
   } catch (error) {
     // Files this failed publish wrote; deleting them must not hide the real error.

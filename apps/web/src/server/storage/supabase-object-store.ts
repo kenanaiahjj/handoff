@@ -93,6 +93,26 @@ export class SupabaseObjectStore implements ObjectStore {
     if (error) throwStorageError(error, "delete");
   }
 
+  async exists(key: string) {
+    requireObjectKey(key);
+    const { data, error } = await this.getClient().storage.from(this.getBucketName()).exists(key);
+    if (error) {
+      const statusCode = "statusCode" in error ? String(error.statusCode) : "";
+      if (statusCode === "404" || statusCode === "400" || /not found/i.test(error.message)) return false;
+      throwStorageError(error, "check");
+    }
+    return Boolean(data);
+  }
+
+  async deleteMany(keys: readonly string[]) {
+    keys.forEach(requireObjectKey);
+    // Storage takes up to 1,000 paths per request.
+    for (let start = 0; start < keys.length; start += 1000) {
+      const { error } = await this.getClient().storage.from(this.getBucketName()).remove(keys.slice(start, start + 1000));
+      if (error) throwStorageError(error, "delete");
+    }
+  }
+
   async createSignedUploadUrl(key: string) {
     requireObjectKey(key);
     const { data, error } = await this.getClient().storage.from(this.getBucketName())

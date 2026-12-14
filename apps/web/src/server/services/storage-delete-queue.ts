@@ -1,5 +1,6 @@
 import { getDatabase } from "../db";
 import { objectStore } from "../storage/supabase-object-store";
+import { assetVariantKeysFor } from "./asset-variants";
 
 const objectKeyPattern = /^[a-f0-9]{48}$/;
 
@@ -19,6 +20,7 @@ function missingQueueTable(error: unknown) {
 export async function deleteObjectsOrQueue(keys: readonly string[], options: { now?: Date } = {}) {
   const uniqueKeys = [...new Set(keys)];
   if (!uniqueKeys.length) return 0;
+  await deleteSmallerCopies(uniqueKeys);
   const results = await Promise.allSettled(uniqueKeys.map((key) => objectStore.delete(key)));
   const failures = uniqueKeys
     .map((key, index) => ({ key, result: results[index] }))
@@ -52,6 +54,20 @@ export async function deleteObjectsOrQueue(keys: readonly string[], options: { n
 }
 
 /**
+ * The smaller canvas copies made from these files (asset-variants), in batches. Most files never had
+ * any (icons, exports), which Storage doesn't mind. Best effort: a leftover copy is only wasted space.
+ */
+async function deleteSmallerCopies(originalKeys: readonly string[]) {
+  const variantKeys = assetVariantKeysFor(originalKeys);
+  try {
+    if (objectStore.deleteMany) await objectStore.deleteMany(variantKeys);
+    else await Promise.allSettled(variantKeys.map((key) => objectStore.delete(key)));
+  } catch (error) {
+    console.warn(`[storage] Could not delete the smaller copies of ${originalKeys.length} file(s): ${errorText(error)}`);
+  }
+}
+
+/**
  * Daily cron: retries queued deletes, oldest attempt first, in a bounded batch. A file that a handoff
  * asset refers to again is kept and dropped from the queue. Failed retries stay for the next run.
  */
@@ -76,6 +92,7 @@ export async function retryPendingStorageDeletes(options: { now?: Date; limit?: 
     .all([keys])) as Array<{ objectKey: string }>).map((row) => row.objectKey));
   const toDelete = keys.filter((key) => !inUse.has(key));
   const results = await Promise.allSettled(toDelete.map((key) => objectStore.delete(key)));
+  await deleteSmallerCopies(toDelete);
 
   const done = [...inUse, ...toDelete.filter((_, index) => results[index].status === "fulfilled")];
   if (done.length) await database.prepare("DELETE FROM storage_delete_pending WHERE object_key = ANY(?)").run([done]);

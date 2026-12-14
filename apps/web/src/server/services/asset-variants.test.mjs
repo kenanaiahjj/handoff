@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import sharp from "sharp";
 import { setObjectStoreForTests } from "../storage/supabase-object-store.ts";
-import { assetVariantKey, parseAssetVariantSize } from "./asset-variants.ts";
+import { assetVariantKey, assetVariantKeysFor, makeAssetVariants, parseAssetVariantSize } from "./asset-variants.ts";
 import { createAssetResponse } from "./asset-response.ts";
 
 const objectKey = "a".repeat(48);
@@ -74,4 +74,70 @@ test("downloads stay short-lived and uncached, and ignore the size", async () =>
     assert.equal(response.headers.get("Location"), `https://storage.test/${objectKey}?expires=300`);
     assert.equal(response.headers.get("Cache-Control"), "private, no-store");
   });
+});
+
+/** A store that can say whether a file exists, and counts downloads. */
+function countingStore() {
+  const store = memoryStore();
+  store.downloads = [];
+  const get = store.get;
+  store.get = async (key) => { store.downloads.push(key); return get(key); };
+  store.exists = async (key) => store.objects.has(key);
+  return store;
+}
+
+async function storePng(store, key, width = 400) {
+  const png = await sharp({ create: { width, height: 100, channels: 4, background: "#00ff00" } }).png().toBuffer();
+  store.objects.set(key, { bytes: new Uint8Array(png), contentType: "image/png" });
+}
+
+test("at upload, makes every size from one download of the original", async () => {
+  const store = countingStore();
+  await storePng(store, objectKey);
+  await withStore(store, async () => {
+    const result = await makeAssetVariants([objectKey, objectKey]);
+    assert.deepEqual(result, { made: 1, failed: 0, skipped: 0 });
+    assert.deepEqual(store.downloads, [objectKey]);
+    assert.equal((await sharp(Buffer.from(store.objects.get(assetVariantKey(objectKey, "quarter")).bytes)).metadata()).width, 100);
+    assert.equal((await sharp(Buffer.from(store.objects.get(assetVariantKey(objectKey, "half")).bytes)).metadata()).width, 200);
+  });
+});
+
+test("copies that already exist are checked without downloading anything", async () => {
+  const store = countingStore();
+  const other = "c".repeat(48);
+  await storePng(store, other);
+  await withStore(store, async () => {
+    await makeAssetVariants([other]);
+    store.downloads.length = 0;
+    await makeAssetVariants([other]);
+    assert.deepEqual(store.downloads, []);
+  });
+});
+
+test("stops when the time budget is spent and reports what is left for first view", async () => {
+  const store = countingStore();
+  const keys = ["d", "e", "f"].map((c) => c.repeat(48));
+  for (const key of keys) await storePng(store, key, 40);
+  let clock = 0;
+  await withStore(store, async () => {
+    const result = await makeAssetVariants(keys, { budgetMs: 10, concurrency: 1, now: () => (clock += 6) });
+    assert.equal(result.made, 1);
+    assert.equal(result.skipped, 2);
+    assert.equal(result.failed, 0);
+  });
+});
+
+test("a missing original counts as failed and doesn't stop the rest", async () => {
+  const store = countingStore();
+  const present = "9".repeat(48);
+  await storePng(store, present, 40);
+  await withStore(store, async () => {
+    const result = await makeAssetVariants(["8".repeat(48), present], { concurrency: 1 });
+    assert.deepEqual(result, { made: 1, failed: 1, skipped: 0 });
+  });
+});
+
+test("variant keys for deleting cover every size", () => {
+  assert.deepEqual(assetVariantKeysFor([objectKey]).sort(), [assetVariantKey(objectKey, "half"), assetVariantKey(objectKey, "quarter")].sort());
 });

@@ -4,9 +4,12 @@ import { createPostgresTestDatabase } from "../test-support/postgres-test-databa
 import { getDatabase, setDatabasePoolForTests } from "../db.ts";
 import { setObjectStoreForTests } from "../storage/supabase-object-store.ts";
 import { deleteObjectsOrQueue, retryPendingStorageDeletes } from "./storage-delete-queue.ts";
+import { assetVariantKeysFor } from "./asset-variants.ts";
 
 process.env.NODE_ENV = "test";
 const key = (character) => character.repeat(48);
+/** Originals only: the smaller canvas copies are deleted alongside and checked in their own test. */
+const originals = (deleted) => deleted.filter((objectKey) => !assetVariantKeysFor([key("a"), key("b"), key("c"), key("d"), key("e")]).includes(objectKey));
 const now = new Date("2026-12-03T12:00:00.000Z");
 const later = new Date("2026-12-04T17:00:00.000Z");
 
@@ -36,7 +39,7 @@ test("failed deletes are queued; successful ones are not", async () => {
   } }, async (db) => {
     const failures = await deleteObjectsOrQueue([key("a"), key("b"), key("c"), key("a")], { now });
     assert.equal(failures, 2);
-    assert.deepEqual(deleted, [key("a")]);
+    assert.deepEqual(originals(deleted), [key("a")]);
     assert.deepEqual(await queued(db), [
       { key: key("b"), attempts: 1, error: "Supabase Storage delete failed: timeout" },
       { key: key("c"), attempts: 1, error: "Supabase Storage delete failed: timeout" },
@@ -93,12 +96,38 @@ test("the cron retries queued deletes, keeps files in use, and leaves failures f
 
     const first = await retryPendingStorageDeletes({ now: later });
     assert.deepEqual(first, { deleted: 1, keptInUse: 1, failed: 1 });
-    assert.deepEqual(deleted, [key("a")]);
+    assert.deepEqual(originals(deleted), [key("a")]);
     assert.deepEqual(await queued(db), [{ key: key("e"), attempts: 2, error: "still down" }]);
 
     failE = false;
     assert.deepEqual(await retryPendingStorageDeletes({ now: later }), { deleted: 1, keptInUse: 0, failed: 0 });
     assert.deepEqual(await queued(db), []);
     assert.deepEqual(await retryPendingStorageDeletes({ now: later }), { deleted: 0, keptInUse: 0, failed: 0 });
+  });
+});
+
+test("deleting a file also deletes its smaller canvas copies, in one batch", async () => {
+  const batches = [];
+  const deleted = [];
+  await withDatabase({
+    async delete(objectKey) { deleted.push(objectKey); },
+    async deleteMany(keys) { batches.push([...keys]); },
+  }, async (db) => {
+    assert.equal(await deleteObjectsOrQueue([key("a"), key("b")], { now }), 0);
+    assert.deepEqual(deleted, [key("a"), key("b")]);
+    assert.deepEqual(batches, [assetVariantKeysFor([key("a"), key("b")])]);
+    assert.deepEqual(await queued(db), []);
+  });
+});
+
+test("a failed copy delete is only logged; the originals still go", async () => {
+  const deleted = [];
+  await withDatabase({
+    async delete(objectKey) { deleted.push(objectKey); },
+    async deleteMany() { throw new Error("Supabase Storage delete failed: timeout"); },
+  }, async (db) => {
+    assert.equal(await deleteObjectsOrQueue([key("a")], { now }), 0);
+    assert.deepEqual(deleted, [key("a")]);
+    assert.deepEqual(await queued(db), []);
   });
 });
