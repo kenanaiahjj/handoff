@@ -3,6 +3,7 @@
 import { RetryingImg } from "./RetryingImage";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { prefersReducedMotion, type MotionClip } from "./motion-clips-client";
 
 export type MobileScreen = { id: string; name: string; imageUrl: string; width: number; height: number; changed: boolean };
 
@@ -14,17 +15,76 @@ export const focusCanvasScreenEvent = "asbir:focus-canvas-screen";
  * Phone review: one screen at a time, swipe sideways between screens, scroll down long ones.
  * Shown below tablet width; "Open canvas" switches to the full canvas for comments and inspecting.
  */
+/** A screen's motion clips under it, played with the phone's own video controls. */
+function MobileMotionList({ clips }: { clips: MotionClip[] }) {
+  const [gifsShown, setGifsShown] = useState<Set<string>>(() => new Set());
+  return (
+    <section aria-label="Motion" className="mx-auto mt-4 flex w-full max-w-[480px] flex-col gap-3">
+      <h2 className="text-[12px] font-semibold text-foreground-muted">Motion</h2>
+      {clips.map((clip) => (
+        <article className="rounded-[10px] bg-surface p-2.5 ring-1 ring-white/10" key={clip.id}>
+          {clip.videoUrl && clip.contentType === "image/gif" ? (
+            gifsShown.has(clip.id) || !prefersReducedMotion() ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed Storage URL.
+              <img alt={clip.title || "Motion clip"} className="block max-h-[60vh] w-full rounded-[8px] bg-black object-contain" src={clip.videoUrl} />
+            ) : (
+              <button className="dial-button min-h-10 w-full text-[13px]" onClick={() => setGifsShown((current) => new Set(current).add(clip.id))} type="button">Play GIF</button>
+            )
+          ) : clip.videoUrl ? (
+            <video
+              aria-label={clip.title || "Motion clip"}
+              className="block max-h-[60vh] w-full rounded-[8px] bg-black"
+              controls
+              loop
+              muted
+              playsInline
+              poster={clip.posterUrl ?? undefined}
+              preload="metadata"
+              src={clip.videoUrl}
+            />
+          ) : null}
+          <p className="mt-2 text-[13px] font-medium">{clip.title || "Untitled clip"}</p>
+          {clip.note ? <p className="mt-0.5 whitespace-pre-wrap break-words text-[12px] leading-5 text-foreground-muted">{clip.note}</p> : null}
+          {clip.prototypeUrl ? (
+            <a className="mt-1 inline-flex min-h-9 items-center text-[13px] font-medium underline decoration-white/30 underline-offset-2" href={clip.prototypeUrl} rel="noopener noreferrer" target="_blank">
+              Open prototype ↗<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          ) : null}
+        </article>
+      ))}
+    </section>
+  );
+}
+
 export function MobileReview({
   handoffName,
   versionLabel,
   backHref,
   screens,
+  motionEndpoint = null,
 }: {
   handoffName: string;
   versionLabel: string;
   backHref: string;
   screens: MobileScreen[];
+  /** Lists the version's motion clips; each screen shows its own under its image. */
+  motionEndpoint?: string | null;
 }) {
+  const [motionClips, setMotionClips] = useState<MotionClip[]>([]);
+  useEffect(() => {
+    if (!motionEndpoint) return;
+    let cancelled = false;
+    void fetch(motionEndpoint, { cache: "no-store" })
+      .then((response) => response.ok ? response.json() as Promise<{ clips: MotionClip[] }> : null)
+      .then((payload) => { if (!cancelled && payload) setMotionClips(payload.clips); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [motionEndpoint]);
+  const clipsByScreen = useMemo(() => {
+    const map = new Map<string, MotionClip[]>();
+    for (const clip of motionClips) map.set(clip.screenId, [...(map.get(clip.screenId) ?? []), clip]);
+    return map;
+  }, [motionClips]);
   const [showCanvas, setShowCanvas] = useState(false);
   const [changedOnly, setChangedOnly] = useState(false);
   const [index, setIndex] = useState(0);
@@ -140,6 +200,7 @@ export function MobileReview({
               src={screen.imageUrl}
               width={screen.width}
             />
+            {clipsByScreen.get(screen.id)?.length ? <MobileMotionList clips={clipsByScreen.get(screen.id)!} /> : null}
           </section>
         ))}
       </div>

@@ -210,7 +210,13 @@ export default async function HandoffPage({ params, searchParams }: HandoffPageP
   return (
     <HandoffKeepAlive id={handoffId} path={routePath}>
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-surface text-foreground">
-      <MobileReview backHref="/workspace" handoffName={handoff.name} screens={mobileScreens} versionLabel={version.versionLabel} />
+      <MobileReview
+        backHref="/workspace"
+        handoffName={handoff.name}
+        motionEndpoint={`/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/handoffs/${encodeURIComponent(handoffId)}/versions/${encodeURIComponent(version.id)}/motion`}
+        screens={mobileScreens}
+        versionLabel={version.versionLabel}
+      />
       <NewVersionNotice
         endpoint={`/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/handoffs/${encodeURIComponent(handoffId)}/versions/latest`}
         knownLatestVersionId={versions[0].id}
