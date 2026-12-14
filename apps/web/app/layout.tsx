@@ -9,6 +9,8 @@ import { AppBadgeSync } from "@/src/components/shell/AppBadgeSync";
 import { Toaster } from "@/src/components/shell/Toaster";
 import { CanvasNavigationOverlay } from "@/src/components/shell/CanvasNavigationOverlay";
 import { WaveDevBar } from "@/src/components/motion/WaveDevBar";
+import Script from "next/script";
+import { motionBootScript } from "@/src/lib/user-preferences";
 
 // Asbir's own typefaces, served from the app (Latin subset of Asbir Sans; variable Asbir Mono).
 const asbirSans = localFont({
@@ -53,11 +55,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       className={`${asbirSans.variable} ${asbirMono.variable} h-full antialiased`}
-      // The splash script marks returning sessions on <html> before hydration.
+      // The splash and motion scripts mark <html> before hydration.
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
         <AppSplash />
+        {/* "Reduce motion" from Preferences, applied before the first paint (the store keeps it in step after). */}
+        <Script id="asbir-motion-preference" strategy="beforeInteractive">{motionBootScript}</Script>
         <DeviceCacheRegistration />
         <UpdateNotice />
         <AppBadgeSync />

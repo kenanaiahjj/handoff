@@ -12,6 +12,8 @@ import { HandoffTabs } from "./HandoffTabs";
 import { SidebarToggle } from "./SidebarToggle";
 import { NotificationSettingsButton } from "./NotificationSettingsButton";
 import { WhatsNewButton } from "./WhatsNew";
+import { PreferencesSync } from "./PreferencesSync";
+import { getPreferences } from "@/src/server/services/user-preferences";
 import { Avatar } from "@/src/components/Avatar";
 import { getDatabase } from "@/src/server/db";
 import { workspaceRoleLabel } from "@/src/lib/team-roles";
@@ -134,6 +136,13 @@ function NavigationSections({ sections }: { sections: WorkspaceNavSection[] }) {
   );
 }
 
+/** The account's preferences, handed to the browser so a new browser picks them up at once. */
+async function AccountPreferences({ email }: { email: string }) {
+  const row = (await getDatabase().prepare(`SELECT id FROM "user" WHERE email = ?`).get(email)) as { id: string } | undefined;
+  const account = row ? await getPreferences(row.id).catch(() => null) : null;
+  return <PreferencesSync account={account} />;
+}
+
 async function SidebarContents({ user, workspace, navSections }: Omit<WorkspaceShellProps, "breadcrumbs" | "children" | "headerActions" | "contentClassName">) {
   const devBypass = await isDevelopmentAuthBypassActive();
   const image = user.image !== undefined
@@ -225,6 +234,7 @@ export function WorkspaceShell({
       >
         Skip to main content
       </a>
+      <AccountPreferences email={user.email} />
       {workspace?.id ? <QuickOpen endpoint={`/api/workspaces/${encodeURIComponent(workspace.id)}/search`} /> : null}
       <div className="workspace-window min-h-screen sm:min-h-[calc(100vh-24px)] md:grid md:grid-cols-[232px_minmax(0,1fr)] lg:min-h-[calc(100vh-32px)]">
         <aside aria-label="Asbir Handoff" className="workspace-sidebar sticky top-0 hidden h-screen min-h-0 flex-col border-r border-border sm:top-3 sm:h-[calc(100vh-24px)] md:flex lg:top-4 lg:h-[calc(100vh-32px)]">

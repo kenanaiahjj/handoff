@@ -5,6 +5,7 @@ import { showToast } from "@/src/components/shell/Toaster";
 import { AssetCrate, CRATE_FRONT_TOP, CRATE_RIM } from "./AssetCrate";
 import type { CanvasFrameOption } from "./FrameNavigator";
 import { download, renderRaster, safeName, type Area } from "./InspectorExport";
+import { prefersReducedMotion } from "@/src/client/preferences";
 
 /** What a screen-list row puts on a drag, so the box can take it. */
 export const assetDragType = "application/x-asbir-asset";
@@ -70,7 +71,7 @@ function writeItems(key: string, items: AssetBoxItem[]) {
 
 /** What tumbles out when the box is emptied: design odds and ends, for fun. */
 const SPILL = ["🎨", "✏️", "📐", "💎", "⭐️", "🧩", "📱", "🪄", "🖼️", "✨", "🖍️", "📎", "🔮", "🍩"];
-const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reducedMotion = prefersReducedMotion;
 
 /** A cut-out of the screen image, sized to fit a tile, without loading anything but the screen image. */
 function AssetThumb({ screen, area, size }: { screen: CanvasFrameOption; area?: Area; size: number }) {

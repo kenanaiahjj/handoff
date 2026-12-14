@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { prefersReducedMotion } from "@/src/client/preferences";
 
 export interface CanvasTransform {
   scale: number;
@@ -301,7 +302,7 @@ export function useCanvasViewport(
     touchedRef.current = true;
     restoreRef.current = null;
     setFitted(true);
-    if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (!prefersReducedMotion()) {
       setGliding(true);
       if (glideTimerRef.current !== null) window.clearTimeout(glideTimerRef.current);
       glideTimerRef.current = window.setTimeout(() => {

@@ -97,3 +97,9 @@ export function compactPreferences(preferences: Partial<UserPreferences>): Parti
   }
   return compact as Partial<UserPreferences>;
 }
+
+/** The browser's copy of the account's choices (only the non-default ones). */
+export const preferencesCacheKey = "asbir.preferences";
+
+/** Inline script for <head>: marks <html> before the first paint so nothing animates when it shouldn't. */
+export const motionBootScript = `try{var p=JSON.parse(localStorage.getItem(${JSON.stringify(preferencesCacheKey)})||"{}");if(p&&p.motion==="reduce")document.documentElement.dataset.motion="reduce"}catch(e){}`;

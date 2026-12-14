@@ -1,5 +1,24 @@
 @import "tailwindcss";
 
+/* "Reduce motion" in Preferences sets data-motion="reduce" on <html>: it counts as the system asking
+   for reduced motion. Plain CSS blocks below get a copy of each reduce rule, and the no-preference
+   rules skip that <html>; these make Tailwind's motion-safe / motion-reduce variants agree. */
+@custom-variant motion-reduce {
+  @media (prefers-reduced-motion: reduce) {
+    @slot;
+  }
+  &:where([data-motion="reduce"] *) {
+    @slot;
+  }
+}
+@custom-variant motion-safe {
+  @media (prefers-reduced-motion: no-preference) {
+    &:where(:root:not([data-motion="reduce"]) *) {
+      @slot;
+    }
+  }
+}
+
 :root {
   color-scheme: dark;
   /* DialKit-style neutrals: a #212121 glass panel with white-alpha layers, flattened to solid
@@ -255,7 +274,7 @@ dialog::backdrop {
 
 /* Onboarding: each step's heading settles in as its panel lands. */
 @media (prefers-reduced-motion: no-preference) {
-  .onboarding-heading {
+  :where(:root:not([data-motion="reduce"])) .onboarding-heading {
     animation: onboarding-heading-in 320ms cubic-bezier(0.23, 1, 0.32, 1) both;
   }
 }
@@ -336,6 +355,31 @@ dialog::backdrop {
   .canvas-publish-action:active:not(:disabled) {
     transform: none;
   }
+}
+
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) *,
+:where(:root[data-motion="reduce"]) *::before,
+:where(:root[data-motion="reduce"]) *::after {
+  scroll-behavior: auto !important;
+}
+
+:where(:root[data-motion="reduce"]) .capture-primary-action {
+  transition: none;
+}
+
+:where(:root[data-motion="reduce"]) .canvas-publish-action {
+  transition: none;
+}
+
+:where(:root[data-motion="reduce"]) .capture-primary-action:hover:not(:disabled),
+:where(:root[data-motion="reduce"]) .capture-primary-action:active:not(:disabled) {
+  transform: none;
+}
+
+:where(:root[data-motion="reduce"]) .canvas-publish-action:hover:not(:disabled),
+:where(:root[data-motion="reduce"]) .canvas-publish-action:active:not(:disabled) {
+  transform: none;
 }
 
 .review-dot-grid {
@@ -747,6 +791,13 @@ dialog::backdrop {
   }
 }
 
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) .handoff-card,
+:where(:root[data-motion="reduce"]) .handoff-card-open svg,
+:where(:root[data-motion="reduce"]) .handoff-card img {
+  transition: none;
+}
+
 .workspace-settings-disclosure {
   border-radius: var(--project-panel-radius);
   background: var(--surface);
@@ -767,6 +818,12 @@ dialog::backdrop {
   .workspace-handoff-item {
     transition: none;
   }
+}
+
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) .workspace-list-item,
+:where(:root[data-motion="reduce"]) .workspace-handoff-item {
+  transition: none;
 }
 
 @layer components {
@@ -968,6 +1025,17 @@ html[data-splash="seen"] .app-splash {
   }
 }
 
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) .app-splash {
+  animation: app-splash-out 200ms linear 400ms forwards;
+}
+
+:where(:root[data-motion="reduce"]) .app-splash-mark,
+:where(:root[data-motion="reduce"]) .app-splash-mark::after,
+:where(:root[data-motion="reduce"]) .skeleton::after {
+  animation: none;
+}
+
 /* In-page loading label: a soft light that sweeps across the text, repeating. */
 .loading-sheen-text {
   color: transparent;
@@ -993,6 +1061,12 @@ html[data-splash="seen"] .app-splash {
   .loading-breathe {
     animation: none;
   }
+}
+
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) .loading-sheen-text,
+:where(:root[data-motion="reduce"]) .loading-breathe {
+  animation: none;
 }
 
 /* Canvas loader, after Framer / Tines / Relume: a small mark over a hairline bar that fills fast,
@@ -1172,6 +1246,25 @@ html[data-splash="seen"] .app-splash {
   }
 }
 
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) .canvas-loader-rise,
+:where(:root[data-motion="reduce"]) .canvas-loader-grid,
+:where(:root[data-motion="reduce"]) .canvas-loader-frame,
+:where(:root[data-motion="reduce"]) .canvas-loader-center,
+:where(:root[data-motion="reduce"]) .canvas-loader-mark::after,
+:where(:root[data-motion="reduce"]) .canvas-loader-status-roll {
+  animation: none;
+}
+
+:where(:root[data-motion="reduce"]) .canvas-loader-frame {
+  opacity: 1;
+}
+
+:where(:root[data-motion="reduce"]) .canvas-loader-bar-fill {
+  animation: none;
+  clip-path: inset(0 40% 0 0 round 9999px);
+}
+
 /* Right-click menu: hidden until placed, then a quick scale-in from the cursor corner. */
 .canvas-context-menu {
   opacity: 0;
@@ -1191,6 +1284,12 @@ html[data-splash="seen"] .app-splash {
     animation: none;
     opacity: 1;
   }
+}
+
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) .canvas-context-menu[data-ready] {
+  animation: none;
+  opacity: 1;
 }
 
 /* Sign-in and onboarding: drifting warm light, a faint dot grid that fades out, grain, and a gentle entrance. */
@@ -1266,13 +1365,13 @@ html[data-splash="seen"] .app-splash {
     0 2px 6px rgb(0 0 0 / 0.4);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .auth-shell-enter {
+  :where(:root:not([data-motion="reduce"])) .auth-shell-enter {
     animation: auth-shell-enter 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
-  .auth-shell-orb-a { animation: auth-light-breathe 9s ease-in-out infinite; }
-  .auth-shell-orb-b { animation: auth-light-sway 16s ease-in-out infinite alternate; }
-  .auth-shell-orb-c { animation: auth-light-sway-reverse 21s ease-in-out infinite alternate; }
-  .auth-shell-orb-d { animation: auth-light-flicker 6s ease-in-out infinite; }
+  :where(:root:not([data-motion="reduce"])) .auth-shell-orb-a { animation: auth-light-breathe 9s ease-in-out infinite; }
+  :where(:root:not([data-motion="reduce"])) .auth-shell-orb-b { animation: auth-light-sway 16s ease-in-out infinite alternate; }
+  :where(:root:not([data-motion="reduce"])) .auth-shell-orb-c { animation: auth-light-sway-reverse 21s ease-in-out infinite alternate; }
+  :where(:root:not([data-motion="reduce"])) .auth-shell-orb-d { animation: auth-light-flicker 6s ease-in-out infinite; }
 }
 @keyframes auth-shell-enter {
   from { opacity: 0; transform: translateY(8px); }
@@ -1511,7 +1610,7 @@ html[data-splash="seen"] .app-splash {
 
 /* "A new version is ready" card. */
 @media (prefers-reduced-motion: no-preference) {
-  .update-notice > .update-card {
+  :where(:root:not([data-motion="reduce"])) .update-notice > .update-card {
     animation: update-notice-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
@@ -1577,7 +1676,7 @@ html[data-splash="seen"] .app-splash {
   background: var(--surface-muted);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .quick-open {
+  :where(:root:not([data-motion="reduce"])) .quick-open {
     animation: quick-open-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
@@ -2170,6 +2269,10 @@ html[data-splash="seen"] .app-splash {
   .app-toast[data-leaving] { transform: none; }
 }
 
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) .app-toast { animation: none; transition: opacity 120ms ease-out; }
+:where(:root[data-motion="reduce"]) .app-toast[data-leaving] { transform: none; }
+
 /* Project cards: the newest screens fanned out, the newest in front. */
 .project-card-stack {
   position: absolute;
@@ -2200,6 +2303,9 @@ html[data-splash="seen"] .app-splash {
 @media (prefers-reduced-motion: reduce) {
   .project-card-stack img { transition: none; }
 }
+
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) .project-card-stack img { transition: none; }
 
 /*
  * Animated rainbow edge for "Review changes": a gradient strip slides behind the button, once as a
@@ -2246,6 +2352,10 @@ html[data-splash="seen"] .app-splash {
   .glow-ring-spin::before,
   .glow-ring-halo::before { animation: none; }
 }
+
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) .glow-ring-spin::before,
+:where(:root[data-motion="reduce"]) .glow-ring-halo::before { animation: none; }
 
 /* Floating canvas bar (bottom-centre, Figma-style): tools, overlays and zoom in one solid strip. */
 .canvas-floatbar {
@@ -2338,6 +2448,9 @@ html[data-splash="seen"] .app-splash {
   .canvas-tour-spotlight { transition: none; }
 }
 
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) .canvas-tour-spotlight { transition: none; }
+
 /* The Select tool's bar for picked screens, stacked just above the canvas toolbar. */
 .canvas-floatbar.canvas-selectionbar { bottom: calc(60px + env(safe-area-inset-bottom)); white-space: nowrap; flex-wrap: wrap; justify-content: center; row-gap: 2px; width: max-content; }
 .canvas-floatbar.canvas-selectionbar > * { flex-shrink: 0; }
@@ -2411,6 +2524,10 @@ html[data-splash="seen"] .app-splash {
   .version-notice { animation: version-notice-fade 160ms ease-out; }
   @keyframes version-notice-fade { from { opacity: 0; } }
 }
+
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) .version-notice { animation: version-notice-fade 160ms ease-out; }
+@keyframes version-notice-fade { from { opacity: 0; } }
 .copy-notice { animation: copy-notice-in 180ms cubic-bezier(0.23, 1, 0.32, 1); }
 @keyframes copy-notice-in {
   from { opacity: 0; transform: translateY(4px) scale(0.97); }
@@ -2422,6 +2539,9 @@ html[data-splash="seen"] .app-splash {
 @media (prefers-reduced-motion: reduce) {
   .copy-notice, .copy-notice[data-centered] { animation: none; }
 }
+
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) .copy-notice, :where(:root[data-motion="reduce"]) .copy-notice[data-centered] { animation: none; }
 
 /* ── Measure (R) ───────────────────────────────────────────────────────── */
 .measure-badge {
@@ -2486,7 +2606,7 @@ html[data-splash="seen"] .app-splash {
 /* ── Flow arrows (F) ──────────────────────────────────────────────────── */
 .flow-path { stroke-dasharray: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .flow-path-glow { transition: stroke-opacity 160ms ease; }
+  :where(:root:not([data-motion="reduce"])) .flow-path-glow { transition: stroke-opacity 160ms ease; }
 }
 .flow-label { transform-origin: center; }
 .flow-label-chip {
@@ -2532,7 +2652,7 @@ html[data-splash="seen"] .app-splash {
   box-shadow: 0 6px 18px rgb(59 130 246 / 0.35);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .flow-label-popover { animation: flow-pop 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  :where(:root:not([data-motion="reduce"])) .flow-label-popover { animation: flow-pop 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   @keyframes flow-pop { from { opacity: 0; transform: translateX(-50%) translateY(-4px) scale(0.97); } }
 }
 
@@ -2635,7 +2755,7 @@ html[data-splash="seen"] .app-splash {
   transform: rotate(45deg);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .asset-box-note { animation: asset-note-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+  :where(:root:not([data-motion="reduce"])) .asset-box-note { animation: asset-note-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.3); }
   @keyframes asset-note-in { from { opacity: 0; transform: translateX(-6px) scale(0.92); } }
 }
 /* While dragging a screen, a glass label beside the box says where to drop it. */
@@ -2834,23 +2954,27 @@ html[data-splash="seen"] .app-splash {
   100% { transform: translate(var(--x), calc(var(--y) + 18px)) rotate(var(--r)) scale(1); opacity: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .asset-box-panel { animation: asset-panel-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+  :where(:root:not([data-motion="reduce"])) .asset-box-panel { animation: asset-panel-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.1); }
   @keyframes asset-panel-in { from { opacity: 0; transform: translateY(8px) scale(0.95); } }
-  .asset-tile { animation: asset-tile-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; animation-delay: calc(var(--i, 0) * 24ms); }
+  :where(:root:not([data-motion="reduce"])) .asset-tile { animation: asset-tile-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; animation-delay: calc(var(--i, 0) * 24ms); }
   @keyframes asset-tile-in { from { opacity: 0; transform: translateY(6px) scale(0.9); } }
   /* Something landed: the box gulps. */
-  .asset-box-count { animation: asset-count 380ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+  :where(:root:not([data-motion="reduce"])) .asset-box-count { animation: asset-count 380ms cubic-bezier(0.3, 1.6, 0.5, 1); }
   /* Emptying: the count pops away before the box tips over. */
-  .asset-box-count[data-leaving] { animation: asset-count-out 200ms cubic-bezier(0.5, 0, 0.75, 0) forwards; }
+  :where(:root:not([data-motion="reduce"])) .asset-box-count[data-leaving] { animation: asset-count-out 200ms cubic-bezier(0.5, 0, 0.75, 0) forwards; }
   @keyframes asset-count-out { 0% { transform: scale(1); } 35% { transform: scale(1.15); } 100% { transform: scale(0); opacity: 0; } }
   @keyframes asset-count { from { transform: scale(0.4); } }
-  .asset-box-dock[data-dragging]:not([data-over]) .asset-crate { animation: asset-wiggle 1.4s ease-in-out infinite; }
+  :where(:root:not([data-motion="reduce"])) .asset-box-dock[data-dragging]:not([data-over]) .asset-crate { animation: asset-wiggle 1.4s ease-in-out infinite; }
   @keyframes asset-wiggle { 0%, 100% { rotate: 0deg; } 25% { rotate: -2deg; } 75% { rotate: 2deg; } }
 }
 @media (prefers-reduced-motion: reduce) {
   .asset-box-count[data-leaving] { display: none; }
   .asset-burst { display: none; }
 }
+
+/* Reduce motion chosen in Preferences: the same, whatever the system says. */
+:where(:root[data-motion="reduce"]) .asset-box-count[data-leaving] { display: none; }
+:where(:root[data-motion="reduce"]) .asset-burst { display: none; }
 
 /* ── Sidebar: workspace card and project folders ─────────────────────── */
 .sidebar-workspace {
@@ -2927,7 +3051,7 @@ button.sidebar-tree-toggle:hover { color: #fff; }
 .sidebar-tree-child { min-height: 30px; padding-left: 8px; font-size: 12.5px; }
 .sidebar-tree-child[aria-current="page"] { background: rgb(255 255 255 / 0.06); color: #fff; }
 @media (prefers-reduced-motion: no-preference) {
-  .sidebar-tree-children { animation: tree-open 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  :where(:root:not([data-motion="reduce"])) .sidebar-tree-children { animation: tree-open 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   @keyframes tree-open { from { opacity: 0; transform: translateY(-3px); } }
 }
 
@@ -3170,8 +3294,8 @@ button.sidebar-tree-toggle:hover { color: #fff; }
 @media (hover: none) { .folder-actions { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
   /* Hover: the folder stays put and its front tips open a little. */
-  .folder-card:hover .folder-front, .folder-card:focus-within .folder-front { transform: rotateX(-7deg); }
-  .folder-card:active .folder-front { transform: rotateX(-5deg) scale(0.985); }
+  :where(:root:not([data-motion="reduce"])) .folder-card:hover .folder-front, :where(:root:not([data-motion="reduce"])) .folder-card:focus-within .folder-front { transform: rotateX(-7deg); }
+  :where(:root:not([data-motion="reduce"])) .folder-card:active .folder-front { transform: rotateX(-5deg) scale(0.985); }
 }
 
 /* ── Dashboard: project cards ────────────────────────────────────────── */
@@ -3392,14 +3516,14 @@ button.sidebar-tree-toggle:hover { color: #fff; }
 .project-tile:hover .project-tile-actions, .project-tile:focus-within .project-tile-actions, .project-tile-actions:has([aria-expanded="true"]) { opacity: 1; }
 @media (hover: none) { .project-tile-actions { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
-  .project-tile:hover { transform: translateY(-3px); }
-  .project-tile:active { transform: translateY(-1px) scale(0.995); }
+  :where(:root:not([data-motion="reduce"])) .project-tile:hover { transform: translateY(-3px); }
+  :where(:root:not([data-motion="reduce"])) .project-tile:active { transform: translateY(-1px) scale(0.995); }
   /* Hover: the gradient drifts slowly. It pauses where it is when the pointer leaves, so nothing snaps back. */
-  .project-tile-glow { animation: project-tile-drift 9s ease-in-out infinite alternate paused; }
-  .project-tile-glow::after { animation: project-tile-drift-back 7s ease-in-out infinite alternate paused; }
-  .project-tile-streak { animation: project-tile-sweep 6s ease-in-out infinite alternate paused; }
-  .project-tile:hover :is(.project-tile-glow, .project-tile-streak) { animation-play-state: running; }
-  .project-tile:hover .project-tile-glow::after { animation-play-state: running; }
+  :where(:root:not([data-motion="reduce"])) .project-tile-glow { animation: project-tile-drift 9s ease-in-out infinite alternate paused; }
+  :where(:root:not([data-motion="reduce"])) .project-tile-glow::after { animation: project-tile-drift-back 7s ease-in-out infinite alternate paused; }
+  :where(:root:not([data-motion="reduce"])) .project-tile-streak { animation: project-tile-sweep 6s ease-in-out infinite alternate paused; }
+  :where(:root:not([data-motion="reduce"])) .project-tile:hover :is(.project-tile-glow, .project-tile-streak) { animation-play-state: running; }
+  :where(:root:not([data-motion="reduce"])) .project-tile:hover .project-tile-glow::after { animation-play-state: running; }
 }
 @keyframes project-tile-drift {
   0% { transform: translate(0, 0) scale(1) rotate(0deg); }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, type Ref } from "react";
+import { prefersReducedMotion } from "@/src/client/preferences";
 
 /*
  * The asset box drawn as a glass carton in three-quarter view. It is two stacked drawings with a
@@ -61,7 +62,7 @@ function flapMatrix(name: FlapName, degrees: number) {
 
 const OPEN = 152;
 const PEEK = 14;
-const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reducedMotion = prefersReducedMotion;
 /** Swings past its mark and settles back, like a flap on a hinge. */
 const easeOutBack = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
 
