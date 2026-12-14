@@ -171,3 +171,76 @@ test("baseline migration creates the app schema and protects immutable versions"
     await database.close();
   }
 });
+
+test("motion_clip keeps version stamps from cascading and the bucket accepts recordings", async () => {
+  const database = await PGlite.create();
+  try {
+    await database.exec(`
+      CREATE ROLE anon;
+      CREATE ROLE authenticated;
+      CREATE ROLE service_role BYPASSRLS;
+      CREATE SCHEMA storage;
+      CREATE TABLE storage.buckets (
+        id text PRIMARY KEY,
+        name text NOT NULL,
+        public boolean NOT NULL DEFAULT false,
+        file_size_limit bigint,
+        allowed_mime_types text[]
+      );
+    `);
+    const migrationsDirectory = path.join(projectRoot, "supabase/migrations");
+    for (const fileName of (await readdir(migrationsDirectory)).filter((name) => name.endsWith(".sql")).sort()) {
+      await database.exec(await readFile(path.join(migrationsDirectory, fileName), "utf8"));
+    }
+
+    const { rows: rls } = await database.query(
+      "SELECT relrowsecurity FROM pg_class WHERE relname = 'motion_clip' AND relkind = 'r'",
+    );
+    assert.equal(rls[0]?.relrowsecurity, true, "RLS must be enabled on motion_clip");
+
+    const { rows: actions } = await database.query(`
+      SELECT a.attname AS column_name, c.confdeltype AS on_delete
+      FROM pg_constraint c
+      JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+      WHERE c.conrelid = 'public.motion_clip'::regclass AND c.contype = 'f'
+        AND a.attname IN ('added_in_version_id', 'removed_in_version_id')
+      ORDER BY a.attname
+    `);
+    assert.deepEqual(actions.map((row) => [row.column_name, row.on_delete]), [
+      ["added_in_version_id", "r"],
+      ["removed_in_version_id", "n"],
+    ]);
+
+    const { rows: bucket } = await database.query("SELECT allowed_mime_types FROM storage.buckets WHERE id = 'handoff-assets'");
+    for (const type of ["video/mp4", "video/webm", "video/quicktime", "image/gif", "image/webp", "image/png"]) {
+      assert.ok(bucket[0].allowed_mime_types.includes(type), `bucket must accept ${type}`);
+    }
+
+    const now = new Date().toISOString();
+    await database.query(`INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt") VALUES ('u', 'U', 'u@example.invalid', true, now(), now())`);
+    await database.query(`INSERT INTO workspace (id, name, created_by_user_id, created_at) VALUES ('w', 'W', 'u', $1)`, [now]);
+    await database.query(`INSERT INTO project (id, workspace_id, name, created_by_user_id, created_at) VALUES ('p', 'w', 'P', 'u', $1)`, [now]);
+    await database.query(`INSERT INTO handoff (id, workspace_id, project_id, name, created_by_user_id, created_at) VALUES ('h', 'w', 'p', 'H', 'u', $1)`, [now]);
+    await database.query(
+      `INSERT INTO handoff_version (id, workspace_id, handoff_id, version_label, source, source_file_id, captured_at, content_hash, snapshot_json, created_by_user_id, created_at)
+       VALUES ('v1', 'w', 'h', '1', 'figma', 'f', $1, $2, '{}', 'u', $1)`,
+      [now, "a".repeat(64)],
+    );
+    await assert.rejects(
+      database.query(`INSERT INTO motion_clip (id, workspace_id, handoff_id, screen_id, added_in_version_id, created_at) VALUES ('bad', 'w', 'h', 's', 'v1', $1)`, [now]),
+      /check/i,
+      "a clip needs a recording or a prototype link",
+    );
+    await database.query(
+      `INSERT INTO motion_clip (id, workspace_id, handoff_id, screen_id, prototype_url, status, added_in_version_id, created_at)
+       VALUES ('c', 'w', 'h', 's', 'https://proto.example.com', 'ready', 'v1', $1)`,
+      [now],
+    );
+    await assert.rejects(database.query("DELETE FROM handoff_version WHERE id = 'v1'"), /foreign key/i);
+    await database.query("DELETE FROM handoff WHERE id = 'h'");
+    const { rows: left } = await database.query("SELECT count(*)::integer AS count FROM motion_clip");
+    assert.equal(left[0].count, 0, "deleting the handoff takes its clips with it");
+  } finally {
+    await database.close();
+  }
+});
