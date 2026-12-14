@@ -48,11 +48,11 @@ npx supabase db reset
 npm run dev                  # http://localhost:3000
 ```
 
-Tests (Node test runner; the bracketed route tests must be run file by file):
+Tests (Node test runner via `scripts/run-tests.mjs`; `npm test` alone runs every test, and paths with brackets work too):
 
 ```bash
-npm test -- $(find apps packages -name "*.test.mjs" -not -path "*/node_modules/*" -not -path "*/.next/*" -not -path "*\[*")
-find apps -name "*.test.mjs" -path "*\[*" -not -path "*/node_modules/*" | while read f; do node --experimental-transform-types --loader ./scripts/node-esm-loader.mjs "$f"; done
+npm test
+npm test -- "apps/web/app/api/workspaces/[workspaceId]/projects/[projectId]/handoffs/[handoffId]/sharing/route.test.mjs"
 cd apps/web && npx tsc --noEmit -p . && npx eslint .
 ```
 
@@ -182,7 +182,7 @@ Each item: why, where to start, and when it is done.
   notice detects it; production can't hit this.
 - **Tests use isolated PostgreSQL fixtures.** If a service query joins a new table, add the needed
   table and constraints to its fixture or use the Supabase baseline fixture.
-- **Brackets in route test paths** stop `node --test` globbing; run those files directly.
+- **Brackets in route test paths:** `node --test` reads paths as globs; `scripts/run-tests.mjs` (behind `npm test`) swaps brackets for `?`, so pass them as they are.
 - **Apply schema migrations through the Supabase CLI**, not at app startup. Keep existing SQLite
   data and object volumes intact until the migration verifier passes and the rollback window ends.
 - **A `Dockerfile`, `compose.yaml` and `Caddyfile` already exist.** Docker and Railway host the app

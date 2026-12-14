@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "setup:env": "node scripts/setup-env.mjs",
-    "test": "node --experimental-transform-types --loader ./scripts/node-esm-loader.mjs --test",
+    "test": "node scripts/run-tests.mjs",
     "dev": "node --experimental-transform-types --loader ./scripts/node-esm-loader.mjs scripts/dev-local.mjs",
     "dev:supabase": "npm run dev --workspace @asbir/web",
     "plugin:build:local": "HANDOFF_PUBLIC_URL=http://localhost:3000 SUPABASE_URL=http://localhost:3000 SUPABASE_STORAGE_URL=http://localhost:3000 npm run build --workspace @asbir/figma-plugin",
