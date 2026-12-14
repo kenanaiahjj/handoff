@@ -59,7 +59,13 @@ export type CompareFrame = SnapshotDiff["frames"][number] & {
 export type CompareResult = {
   diff: SnapshotDiff;
   frames: CompareFrame[];
+  /** Motion clips added or removed per screen between the two versions (titles). */
+  motion?: Array<{ screenId: string; added: string[]; removed: string[] }>;
 };
+
+function motionTitles(titles: string[]) {
+  return titles.map((title) => title || "Untitled clip").join(", ");
+}
 
 type PairResultState = {
   fromVersionId: string;
@@ -254,6 +260,9 @@ export function VersionCompare({
     ? pairViewPreference.mode
     : defaultCompareViewMode(currentResult);
   const activeFrame = currentResult?.frames.find((frame) => frame.frameId === focusedFrameId) ?? null;
+  const motionForFrame = activeFrame
+    ? currentResult?.motion?.find((entry) => entry.screenId === (activeFrame.afterFrameId ?? activeFrame.frameId)) ?? null
+    : null;
   const changeHighlights = toVersionId === selectedVersionId
     ? changeHighlightBoundsByFrame[focusedFrameId] ?? []
     : [];
@@ -467,6 +476,8 @@ export function VersionCompare({
                   <div className="min-w-0">
                     <h2 className="truncate text-[14px] font-medium text-foreground">{activeFrame?.name ?? "Select a screen"}</h2>
                     {activeFrame ? <p className="mt-0.5 text-[12px] text-foreground-subtle">{comparisonFrameStatusLabel(activeFrame.status)} · {changesForFrame.length} recorded {changesForFrame.length === 1 ? "change" : "changes"}</p> : null}
+                    {motionForFrame?.added.length ? <p className="mt-0.5 text-[12px] text-foreground-muted">Motion added: {motionTitles(motionForFrame.added)}</p> : null}
+                    {motionForFrame?.removed.length ? <p className="mt-0.5 text-[12px] text-foreground-muted">Motion removed: {motionTitles(motionForFrame.removed)}</p> : null}
                   </div>
                 </div>
                 {captureCoverageForFrame.length ? (

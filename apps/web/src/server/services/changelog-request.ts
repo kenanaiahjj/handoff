@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { getDatabase } from "@/src/server/db";
+import { motionChangesForVersions } from "@/src/server/services/motion-clips";
 import { prepareChangelogDraft } from "@/src/server/ai/draft-changelog";
 import { getHandoff } from "@/src/server/repositories/handoffs";
 import { getProject } from "@/src/server/repositories/projects";
@@ -59,6 +61,7 @@ export async function resolveChangelogRequest(
     rules: project.rules,
     frameMatches: (await getConfirmedFrameMatchesBetweenVersions({ workspaceId, handoffId, from, to })),
     nodeMatches: (await getConfirmedNodeMatchesBetweenVersions({ workspaceId, handoffId, from, to })),
+    motionChanges: await motionChangesForVersions(getDatabase(), { workspaceId, handoffId, beforeVersionId: from.id, afterVersionId: to.id }).catch(() => []),
   });
 
   return { ok: true, actorId: actor.userId, workspaceId, handoffId, fromVersionId, toVersionId, prepared };

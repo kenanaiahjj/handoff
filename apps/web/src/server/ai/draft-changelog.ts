@@ -13,6 +13,7 @@ type VersionInput = {
 };
 
 export type DraftEvidence = EvidenceRef & { content: string };
+type MotionChange = { screenId: string; added: string[]; removed: string[] };
 type ChangelogDraftDependencies = {
   listComments?: typeof listHandoffComments;
   generateChangelog?: typeof generateChangelog;
@@ -63,6 +64,8 @@ export async function collectChangelogEvidence(input: {
   rules: Parameters<typeof evaluateLayoutRules>[1];
   frameMatches?: FrameMatch[];
   nodeMatches?: NodeMatch[];
+  /** Motion clips added and removed per screen between the two versions (see motion-clips.ts). */
+  motionChanges?: MotionChange[];
 }, listComments = listAllHandoffComments) {
   const diff = diffSnapshots(
     { versionId: input.from.id, snapshot: input.from.snapshot },
@@ -106,6 +109,25 @@ export async function collectChangelogEvidence(input: {
       path: change.path,
       content: `${index + 1}. ${change.category} ${change.path}: before=${clipped(change.before)}; after=${clipped(change.after)}; frame=${frameName(input.to.snapshot, change.frameId)}; node=${change.sourceNodeId ?? "frame"}.`,
     });
+  }
+
+  for (const change of input.motionChanges ?? []) {
+    const name = frameName(input.to.snapshot, change.screenId);
+    for (const [verb, titles] of [["added", change.added], ["removed", change.removed]] as const) {
+      if (!titles.length) continue;
+      const list = titles.map((title) => `“${clipped(title, 120)}”`).join(", ");
+      frameEvidence.push({
+        id: `motion:${encodeURIComponent(change.screenId)}:${verb}`,
+        kind: "frame",
+        label: `Motion ${verb} · ${name}`,
+        details: `Motion ${verb} on ${name}: ${list}.`,
+        versionId: input.to.id,
+        frameId: change.screenId,
+        sourceNodeId: null,
+        path: null,
+        content: `Motion clip${titles.length === 1 ? "" : "s"} ${verb} on screen ${name} (screen recordings or prototype links showing how it moves): ${list}.`,
+      });
+    }
   }
 
   const evaluated = evaluateLayoutRules(input.to.snapshot, input.rules);
@@ -162,6 +184,7 @@ type DraftInput = {
   rules: Parameters<typeof evaluateLayoutRules>[1];
   frameMatches?: FrameMatch[];
   nodeMatches?: NodeMatch[];
+  motionChanges?: MotionChange[];
 };
 
 export type PreparedChangelogDraft = Awaited<ReturnType<typeof prepareChangelogDraft>>;

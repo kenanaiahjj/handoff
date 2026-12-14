@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createEvidenceLinkedDraft } from "./draft-changelog.ts";
+import { collectChangelogEvidence, createEvidenceLinkedDraft } from "./draft-changelog.ts";
 
 function snapshot(label, nodeCount = 1) {
   return {
@@ -128,4 +128,16 @@ test("reports when a high-change draft receives only a subset of the available e
     draft.summary,
     /Evidence coverage: this draft uses 200 of 206 available evidence items/,
   );
+});
+
+test("lists motion clips added and removed on a screen as evidence", async () => {
+  const evidence = await collectChangelogEvidence({
+    ...input,
+    motionChanges: [{ screenId: "screen-checkout", added: ["Pay button press"], removed: ["Old spinner"] }],
+  }, async () => []);
+  const motion = evidence.filter((item) => item.id.startsWith("motion:"));
+  assert.deepEqual(motion.map((item) => item.label), ["Motion added · Checkout", "Motion removed · Checkout"]);
+  assert.equal(motion[0].kind, "frame");
+  assert.equal(motion[0].versionId, "version-2");
+  assert.match(motion[0].content, /Pay button press/);
 });

@@ -2,6 +2,7 @@ import { dropRenderNoise } from "@/src/server/services/render-noise";
 import { z } from "zod";
 import { getHandoff } from "@/src/server/repositories/handoffs";
 import { getDatabase } from "@/src/server/db";
+import { motionChangesForVersions } from "@/src/server/services/motion-clips";
 import { matchStateKey, readSavedComparison, saveComparison } from "@/src/server/services/comparison-cache";
 import {
   createConfirmedFrameReplacementMatch,
@@ -122,6 +123,21 @@ async function compareVersions(workspaceId: string, handoffId: string, from: Com
   return { diff, frames };
 }
 
+/**
+ * Motion clips added or removed per screen. Kept out of the saved comparison (clips change without
+ * a new version), so it is appended to the comparison JSON on every answer.
+ */
+async function withMotionChanges(json: string, input: { workspaceId: string; handoffId: string; fromVersionId: string; toVersionId: string }) {
+  const motion = await motionChangesForVersions(getDatabase(), {
+    workspaceId: input.workspaceId,
+    handoffId: input.handoffId,
+    beforeVersionId: input.fromVersionId,
+    afterVersionId: input.toVersionId,
+  }).catch(() => []);
+  if (!motion.length || !json.endsWith("}")) return json;
+  return `${json.slice(0, -1)},"motion":${JSON.stringify(motion)}}`;
+}
+
 async function versionsBelongToHandoff(workspaceId: string, handoffId: string, versionIds: string[]) {
   const row = (await getDatabase()
     .prepare(
@@ -175,7 +191,7 @@ export async function GET(request: Request, context: CompareRoute) {
         console.warn("[compare] Ignoring an unreadable saved comparison:", error);
         return null;
       });
-      if (saved) return new Response(saved, { headers: { "Content-Type": "application/json" } });
+      if (saved) return new Response(await withMotionChanges(saved, { workspaceId, handoffId, fromVersionId, toVersionId }), { headers: { "Content-Type": "application/json" } });
     }
 
     const fromRow = (await getVersion({ workspaceId, versionId: fromVersionId }));
@@ -204,7 +220,7 @@ export async function GET(request: Request, context: CompareRoute) {
         console.warn("[compare] Could not save the comparison; it will be recomputed next time:", error);
       });
     }
-    return new Response(json, { headers: { "Content-Type": "application/json" } });
+    return new Response(await withMotionChanges(json, { workspaceId, handoffId, fromVersionId, toVersionId }), { headers: { "Content-Type": "application/json" } });
   } catch (error) {
     if (error instanceof WorkspaceAccessError) {
       return Response.json({ error: error.message }, { status: error.status });
