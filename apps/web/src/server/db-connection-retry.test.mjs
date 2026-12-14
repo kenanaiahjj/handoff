@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 import pg from "pg";
-import { isConnectionLimitError, retryConnectionsWhenFull } from "./db.ts";
+import { databaseIdleTimeoutMs, databasePoolMax, isConnectionLimitError, retryConnectionsWhenFull } from "./db.ts";
 
 const emaxconn = () => Object.assign(new Error("(EMAXCONN) max client connections reached, limit: 200"), { code: "XX000", severity: "FATAL" });
 
@@ -82,4 +82,11 @@ test("a real Postgres pool still runs queries and transactions normally once wra
     await pool.end();
     await postgres.close();
   }
+});
+
+test("deployed instances keep few connections and drop unused ones quickly", () => {
+  assert.equal(databasePoolMax({ VERCEL: "1", DATABASE_POOL_MAX: "20" }), 2);
+  assert.equal(databasePoolMax({ DATABASE_POOL_MAX: "20" }), 20);
+  assert.equal(databaseIdleTimeoutMs({ VERCEL: "1" }), 1_000);
+  assert.equal(databaseIdleTimeoutMs({}), 10_000);
 });

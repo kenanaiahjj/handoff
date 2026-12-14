@@ -220,6 +220,20 @@ export function databasePoolMax(env: NodeJS.ProcessEnv = process.env) {
   return env.VERCEL ? Math.min(size, MAX_SERVERLESS_POOL_SIZE) : size;
 }
 
+/**
+ * How long an unused connection stays open. Supabase's pooler counts every open client against its
+ * 200 limit, used or not. A canvas opening hundreds of images makes Vercel start many instances that
+ * spend most of each request resizing images or talking to Storage, not querying; with a 10 s idle
+ * timeout each kept its 2 connections open all that time and the instances together filled the
+ * pooler (EMAXCONN). Deployed instances drop a connection after 1 s unused; the transaction pooler
+ * makes reconnecting cheap. Local development keeps connections longer.
+ */
+export const SERVERLESS_IDLE_TIMEOUT_MS = 1_000;
+
+export function databaseIdleTimeoutMs(env: NodeJS.ProcessEnv = process.env) {
+  return env.VERCEL ? SERVERLESS_IDLE_TIMEOUT_MS : 10_000;
+}
+
 /** The database (or Supabase's pooler) is at its connection limit; it passes once requests finish. */
 export function isConnectionLimitError(error: unknown) {
   const candidate = error as { code?: unknown; message?: unknown } | null;
@@ -278,7 +292,7 @@ function createPool() {
     // transaction could time out unrelated requests. Supabase's transaction pooler multiplexes these.
     max: databasePoolMax(),
     connectionTimeoutMillis: 10_000,
-    idleTimeoutMillis: 10_000,
+    idleTimeoutMillis: databaseIdleTimeoutMs(),
     ssl: isLocalDatabaseUrl(connectionString)
       ? false
       : { rejectUnauthorized: true, ...(supabaseCa ? { ca: supabaseCa } : {}) },
