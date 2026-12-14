@@ -6,6 +6,7 @@ import { getDatabase } from "../db";
 import { deleteHandoff, publishHandoffVersion } from "../repositories/handoffs";
 import { createHandoffVersion, type VersionAssetInput } from "../repositories/versions";
 import { deleteObjectsOrQueue } from "./storage-delete-queue";
+import { takeHandoffMotionClipsForDeletion } from "./motion-clips";
 import type { HandoffInviteRole } from "./handoff-sharing";
 
 /**
@@ -239,10 +240,15 @@ export async function ensurePlaygroundCopy(userId: string): Promise<string> {
   ).get(copyId, workspaceId)) as { shareId: string | null; revision: string | null } | undefined;
   if (current?.shareId && current.revision === template.revision) return current.shareId;
 
+  let motionObjectKeys: string[] = [];
   const copy = database.transaction(async () => {
     // Out of date (the shared Playground changed) or never finished: start this person's copy over.
-    // The images stay: the shared copy and other people's copies still use them.
-    if (current) await database.prepare("DELETE FROM handoff WHERE id = ? AND workspace_id = ?").run(copyId, workspaceId);
+    // The images stay: the shared copy and other people's copies still use them. Motion clips added
+    // to this copy are its own, so their files go.
+    if (current) {
+      motionObjectKeys = await takeHandoffMotionClipsForDeletion(database, { workspaceId, handoffId: copyId });
+      await database.prepare("DELETE FROM handoff WHERE id = ? AND workspace_id = ?").run(copyId, workspaceId);
+    }
     const now = new Date().toISOString();
     // Handoff names are unique per project, so each copy sits in a project of its own.
     await database.prepare(
@@ -315,7 +321,9 @@ export async function ensurePlaygroundCopy(userId: string): Promise<string> {
     return shareId;
   });
   try {
-    return await copy();
+    const shareId = await copy();
+    await deleteObjectsOrQueue(motionObjectKeys);
+    return shareId;
   } catch (error) {
     // Two tabs making the same copy at once: the other one won, use it.
     const made = (await database.prepare("SELECT review_share_id AS shareId FROM handoff WHERE id = ? AND published_version_id IS NOT NULL")

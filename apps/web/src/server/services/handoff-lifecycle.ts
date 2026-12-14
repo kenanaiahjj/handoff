@@ -1,5 +1,6 @@
 import type { PostgresDatabase } from "../db";
 import { deleteUnreferencedScreenCopies } from "../storage/snapshot-store";
+import { moveMotionStampsOffVersion, takeHandoffMotionClipsForDeletion } from "./motion-clips";
 
 export type HandoffLifecycleDatabase = PostgresDatabase;
 
@@ -61,6 +62,8 @@ export async function deleteHandoffInDatabase(
          WHERE handoff_version.handoff_id = ? AND handoff_version.workspace_id = ?`,
       )
       .all(input.handoffId, input.workspaceId)) as Array<{ objectKey: string }>;
+    // Motion clip files belong to this handoff alone; their rows go first (the version stamps don't cascade).
+    const motionObjectKeys = await takeHandoffMotionClipsForDeletion(database, input);
 
     (await database
       .prepare("DELETE FROM handoff WHERE id = ? AND workspace_id = ? AND project_id = ?")
@@ -70,7 +73,7 @@ export async function deleteHandoffInDatabase(
     const references = await Promise.all(uniqueObjectKeys.map((objectKey) =>
       database.prepare("SELECT 1 FROM handoff_asset WHERE object_key = ? LIMIT 1").get(objectKey),
     ));
-    const unreferencedObjectKeys = uniqueObjectKeys.filter((_, index) => !references[index]);
+    const unreferencedObjectKeys = [...uniqueObjectKeys.filter((_, index) => !references[index]), ...motionObjectKeys];
 
     return { handoffId: input.handoffId, unreferencedObjectKeys };
   });
@@ -107,6 +110,8 @@ export async function deleteHandoffVersionInDatabase(
          WHERE handoff_version_id = ? AND workspace_id = ?`,
       )
       .all(input.versionId, input.workspaceId)) as Array<{ objectKey: string }>;
+    // Clips stamped with this version move to the next newer one (or go, if nothing else shows them).
+    const motionObjectKeys = await moveMotionStampsOffVersion(database, input);
 
     (await database
       .prepare("DELETE FROM handoff_version WHERE id = ? AND workspace_id = ? AND handoff_id = ?")
@@ -123,7 +128,7 @@ export async function deleteHandoffVersionInDatabase(
     const references = await Promise.all(uniqueObjectKeys.map((objectKey) =>
       database.prepare("SELECT 1 FROM handoff_asset WHERE object_key = ? LIMIT 1").get(objectKey),
     ));
-    const unreferencedObjectKeys = uniqueObjectKeys.filter((_, index) => !references[index]);
+    const unreferencedObjectKeys = [...uniqueObjectKeys.filter((_, index) => !references[index]), ...motionObjectKeys];
 
     return {
       deletedVersionId: input.versionId,

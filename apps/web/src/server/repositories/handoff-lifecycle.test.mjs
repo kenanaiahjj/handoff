@@ -63,6 +63,20 @@ await pool.query(`
     handoff_version_id TEXT NOT NULL,
     FOREIGN KEY (handoff_version_id, workspace_id) REFERENCES handoff_version (id, workspace_id) ON DELETE CASCADE
   );
+  CREATE TABLE motion_clip (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    handoff_id TEXT NOT NULL,
+    screen_id TEXT NOT NULL,
+    object_key TEXT UNIQUE,
+    poster_object_key TEXT UNIQUE,
+    prototype_url TEXT,
+    status TEXT NOT NULL DEFAULT 'ready',
+    added_in_version_id TEXT NOT NULL REFERENCES handoff_version (id) ON DELETE RESTRICT,
+    removed_in_version_id TEXT REFERENCES handoff_version (id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (handoff_id, workspace_id) REFERENCES handoff (id, workspace_id) ON DELETE CASCADE
+  );
 `);
 
 const objectKey = "a".repeat(48);
@@ -129,6 +143,81 @@ test("deleting the last reference returns its object key for cleanup", async () 
 
   assert.deepEqual(result, { handoffId: "handoff-b", unreferencedObjectKeys: [objectKey] });
   assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM handoff_asset WHERE object_key = ?").get(objectKey)).count, 0);
+});
+
+async function motionHandoff(handoffId, versionCount) {
+  const projectId = `project-${handoffId}`;
+  await database.prepare("INSERT INTO project (id, workspace_id) VALUES (?, ?)").run(projectId, "workspace-a");
+  await database.prepare("INSERT INTO handoff (id, workspace_id, project_id, name, created_at) VALUES (?, ?, ?, ?, ?)")
+    .run(handoffId, "workspace-a", projectId, handoffId, now);
+  const versionIds = [];
+  for (let index = 1; index <= versionCount; index += 1) {
+    const versionId = `${handoffId}-v${index}`;
+    await database.prepare("INSERT INTO handoff_version (id, workspace_id, handoff_id, version_label, created_at) VALUES (?, ?, ?, ?, ?)")
+      .run(versionId, "workspace-a", handoffId, String(index), `2026-12-0${index}T00:00:00.000Z`);
+    versionIds.push(versionId);
+  }
+  return { projectId, versionIds };
+}
+
+async function addClip(id, handoffId, { added, removed = null, keyChar = null, linkOnly = false }) {
+  await database.prepare(`INSERT INTO motion_clip
+    (id, workspace_id, handoff_id, screen_id, object_key, poster_object_key, prototype_url, added_in_version_id, removed_in_version_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(id, "workspace-a", handoffId, "screen-1", linkOnly ? null : keyChar.repeat(48), linkOnly ? null : `${keyChar}${"0".repeat(47)}`, linkOnly ? "https://proto.example.com" : null, added, removed, now);
+}
+
+const stamps = async (id) => database.prepare(
+  "SELECT added_in_version_id AS added, removed_in_version_id AS removed FROM motion_clip WHERE id = ?",
+).get(id);
+
+test("deleting a handoff deletes its motion clips and returns their files", async () => {
+  const { projectId, versionIds: [v1, v2] } = await motionHandoff("handoff-motion-1", 2);
+  await addClip("clip-1a", "handoff-motion-1", { added: v1, removed: v2, keyChar: "b" });
+  await addClip("clip-1b", "handoff-motion-1", { added: v2, keyChar: "c" });
+  await addClip("clip-1c", "handoff-motion-1", { added: v1, linkOnly: true });
+
+  const result = await deleteHandoffInDatabase(database, { workspaceId: "workspace-a", projectId, handoffId: "handoff-motion-1" });
+
+  assert.deepEqual(new Set(result.unreferencedObjectKeys), new Set(["b".repeat(48), `b${"0".repeat(47)}`, "c".repeat(48), `c${"0".repeat(47)}`]));
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM motion_clip WHERE handoff_id = ?").get("handoff-motion-1")).count, 0);
+  assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM handoff_version WHERE handoff_id = ?").get("handoff-motion-1")).count, 0);
+});
+
+test("deleting a middle version moves motion stamps to the next newer version", async () => {
+  const { projectId, versionIds: [v1, v2, v3] } = await motionHandoff("handoff-motion-2", 3);
+  await addClip("clip-2a", "handoff-motion-2", { added: v2, keyChar: "d" });
+  await addClip("clip-2b", "handoff-motion-2", { added: v1, removed: v2, keyChar: "e" });
+  // Only ever shown on v2: added there and removed in v3.
+  await addClip("clip-2c", "handoff-motion-2", { added: v2, removed: v3, keyChar: "f" });
+
+  const result = await deleteHandoffVersionInDatabase(database, { workspaceId: "workspace-a", projectId, handoffId: "handoff-motion-2", versionId: v2 });
+
+  assert.deepEqual(await stamps("clip-2a"), { added: v3, removed: null });
+  assert.deepEqual(await stamps("clip-2b"), { added: v1, removed: v3 });
+  assert.equal(await stamps("clip-2c"), undefined);
+  assert.deepEqual(new Set(result.unreferencedObjectKeys), new Set(["f".repeat(48), `f${"0".repeat(47)}`]));
+});
+
+test("deleting the latest version drops clips added there and brings back clips removed there", async () => {
+  const { projectId, versionIds: [v1, v2] } = await motionHandoff("handoff-motion-3", 2);
+  await addClip("clip-3a", "handoff-motion-3", { added: v2, keyChar: "1" });
+  await addClip("clip-3b", "handoff-motion-3", { added: v1, removed: v2, keyChar: "2" });
+  await addClip("clip-3c", "handoff-motion-3", { added: v1, keyChar: "3" });
+
+  const result = await deleteHandoffVersionInDatabase(database, { workspaceId: "workspace-a", projectId, handoffId: "handoff-motion-3", versionId: v2 });
+
+  assert.equal(result.remainingLatestVersionId, v1);
+  assert.equal(await stamps("clip-3a"), undefined);
+  assert.deepEqual(await stamps("clip-3b"), { added: v1, removed: null });
+  assert.deepEqual(await stamps("clip-3c"), { added: v1, removed: null });
+  assert.deepEqual(new Set(result.unreferencedObjectKeys), new Set(["1".repeat(48), `1${"0".repeat(47)}`]));
+});
+
+test("a version can't be deleted behind the motion stamps' back", async () => {
+  const { versionIds: [v1] } = await motionHandoff("handoff-motion-4", 1);
+  await addClip("clip-4a", "handoff-motion-4", { added: v1, linkOnly: true });
+  await assert.rejects(database.prepare("DELETE FROM handoff_version WHERE id = ?").run(v1), /foreign key|violates/i);
 });
 
 test("strict role checks allow only owners and designers", () => {
