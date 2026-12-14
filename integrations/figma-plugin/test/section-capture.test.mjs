@@ -77,6 +77,17 @@ test("selecting a section captures every top-level frame inside it and records t
     height: 300,
     fill: "#FFFFFF",
     frameIds: ["welcome", "permissions", "permissions-denied"],
+  }, {
+    sourceSectionId: "Variants",
+    sourcePageId: "page-1",
+    name: "Variants",
+    x: 300,
+    y: 50,
+    width: 300,
+    height: 200,
+    fill: null,
+    frameIds: ["permissions-denied"],
+    parentSectionId: "Onboarding",
   }]);
 });
 
@@ -86,7 +97,36 @@ test("a section selected with a loose frame captures both; a nested section sele
 
   assert.deepEqual(result.payload.frames.map((frame) => frame.sourceFrameId), ["welcome", "permissions", "permissions-denied", "loose"]);
   assert.equal(result.payload.sourceMetadata.captureScope, "selected sections and frames");
-  assert.deepEqual(result.payload.sourceMetadata.sections.map((section) => section.sourceSectionId), ["Onboarding"]);
+  assert.deepEqual(result.payload.sourceMetadata.sections.map((section) => [section.sourceSectionId, section.parentSectionId ?? null]), [
+    ["Onboarding", null],
+    ["Variants", "Onboarding"],
+  ]);
+});
+
+test("selecting only a nested section records its parent, so the parent keeps its other screens", async () => {
+  installSectionFixture(["Variants"]);
+  const result = await captureFigmaCanvas("selected", () => {});
+
+  assert.deepEqual(result.payload.frames.map((frame) => frame.sourceFrameId), ["permissions-denied"]);
+  assert.deepEqual(result.payload.sourceMetadata.sections.map((section) => [section.sourceSectionId, section.frameIds, section.parentSectionId ?? null]), [
+    ["Variants", ["permissions-denied"], "Onboarding"],
+  ]);
+});
+
+test("sections nested two deep, and an empty nested section, are recorded as Figma has them", async () => {
+  const { page, byId } = installSectionFixture([]);
+  const variants = byId.get("Variants");
+  const deeper = sectionNode("Errors", { x: 320, y: 200, width: 100, height: 40 }, variants);
+  frameNode("offline", 340, deeper);
+  sectionNode("Empty", { x: 450, y: 60, width: 50, height: 50 }, variants);
+  page.selection = [byId.get("Onboarding")];
+  const result = await captureFigmaCanvas("selected", () => {});
+
+  assert.deepEqual(result.payload.sourceMetadata.sections.map((section) => [section.sourceSectionId, section.frameIds, section.parentSectionId ?? null]), [
+    ["Onboarding", ["welcome", "permissions", "permissions-denied", "offline"], null],
+    ["Variants", ["permissions-denied", "offline"], "Onboarding"],
+    ["Errors", ["offline"], "Variants"],
+  ]);
 });
 
 test("selecting frames inside a section stays a plain additive frame capture", async () => {
@@ -104,6 +144,7 @@ test("page captures record the page's top-level sections", async () => {
   assert.deepEqual(result.payload.frames.map((frame) => frame.sourceFrameId), ["welcome", "permissions", "permissions-denied", "loose"]);
   assert.deepEqual(result.payload.sourceMetadata.sections.map((section) => [section.sourceSectionId, section.frameIds]), [
     ["Onboarding", ["welcome", "permissions", "permissions-denied"]],
+    ["Variants", ["permissions-denied"]],
   ]);
 });
 
@@ -136,4 +177,9 @@ test("screens unticked in the frame list are kept as skipped section members", (
   };
   const filtered = filterCaptureToFrameIds(capture, new Set(["a"]));
   assert.deepEqual(filtered.payload.sourceMetadata.sections, [{ sourceSectionId: "s", frameIds: ["a"], skippedFrameIds: ["b"] }]);
+
+  capture.payload.sourceMetadata.sections.push({ sourceSectionId: "inner", frameIds: ["b"], parentSectionId: "s" });
+  assert.deepEqual(filterCaptureToFrameIds(capture, new Set(["a"])).payload.sourceMetadata.sections[1], {
+    sourceSectionId: "inner", frameIds: [], skippedFrameIds: ["b"], parentSectionId: "s",
+  }, "a nested section keeps its parent and its unticked screens");
 });

@@ -238,6 +238,47 @@ export function outermostSelectedSections(selection: readonly SceneNode[]): Scen
   });
 }
 
+/** The Figma ID of the section a node sits in directly, or null when it isn't in one. */
+export function parentSectionIdOf(node: BaseNode): string | null {
+  let parent = node.parent;
+  const visited = new Set<string>();
+  while (parent && parent.type !== "PAGE" && parent.type !== "DOCUMENT") {
+    if (visited.has(parent.id)) break;
+    visited.add(parent.id);
+    if (parent.type === "SECTION") return parent.id;
+    parent = parent.parent;
+  }
+  return null;
+}
+
+/**
+ * A section and every section nested in it (outer first), each with the top-level screens inside
+ * it. A section's screens include those in its nested sections; frames are not searched for
+ * sections, since a screen is captured whole.
+ */
+export function sectionsWithNested(section: SceneNode): Array<{ section: SceneNode; artboards: SceneNode[] }> {
+  const result: Array<{ section: SceneNode; artboards: SceneNode[] }> = [];
+  const pending = [section];
+  const visited = new Set<string>();
+  while (pending.length) {
+    const current = pending.shift()!;
+    if (visited.has(current.id)) continue;
+    visited.add(current.id);
+    const artboards: SceneNode[] = [];
+    findTopLevelArtboards(current, artboards);
+    result.push({ section: current, artboards });
+    const nested: SceneNode[] = [];
+    const stack = [...nodeChildren(current)].reverse();
+    while (stack.length) {
+      const node = stack.pop()!;
+      if (node.type === "SECTION") nested.push(node);
+      else if (!isArtboard(node)) stack.push(...[...nodeChildren(node)].reverse());
+    }
+    pending.unshift(...nested);
+  }
+  return result;
+}
+
 /** A section's first visible solid fill as #RRGGBB, or #RRGGBBAA when it is translucent. */
 export function sectionFillHex(node: SceneNode): string | null {
   const paints = recordOf(node).fills;
@@ -1097,6 +1138,15 @@ export async function captureFigmaCanvas(
   const excludedSectionFrameCounts = new Map<string, number>();
   const seenRootIds = new Set<string>();
   const capturedSections: Array<{ section: SceneNode; pageId: string; artboards: SceneNode[]; keepEmpty: boolean }> = [];
+  // Nested sections are recorded too (with parentSectionId), so the screen list can nest folders;
+  // the outer section's record still lists every screen inside it.
+  const captureSection = (section: SceneNode, pageId: string, keepEmpty: boolean) => {
+    const tree = sectionsWithNested(section);
+    for (const [index, { section: node, artboards }] of tree.entries()) {
+      capturedSections.push({ section: node, pageId, artboards, keepEmpty: keepEmpty && index === 0 });
+    }
+    return tree[0]?.artboards ?? [];
+  };
   let looseSelectionCount = 0;
   let rootIndex = 0;
   for (const [pageIndex, page] of pages.entries()) {
@@ -1118,10 +1168,7 @@ export async function captureFigmaCanvas(
       // and re-capturing it later replaces that section on the handoff canvas.
       artboards = [];
       for (const section of outermostSelectedSections(page.selection)) {
-        const sectionArtboards: SceneNode[] = [];
-        findTopLevelArtboards(section, sectionArtboards);
-        capturedSections.push({ section, pageId: page.id, artboards: sectionArtboards, keepEmpty: true });
-        artboards.push(...sectionArtboards);
+        artboards.push(...captureSection(section, page.id, true));
       }
       const sectionArtboardIds = new Set(artboards.map((node) => node.id));
       const looseArtboards = selectedArtboards(page.selection.filter((node) => node.type !== "SECTION"));
@@ -1138,10 +1185,7 @@ export async function captureFigmaCanvas(
           continue;
         }
         if (child.type === "SECTION") {
-          const sectionArtboards: SceneNode[] = [];
-          findTopLevelArtboards(child, sectionArtboards);
-          capturedSections.push({ section: child, pageId: page.id, artboards: sectionArtboards, keepEmpty: false });
-          artboards.push(...sectionArtboards);
+          artboards.push(...captureSection(child, page.id, false));
           continue;
         }
         findTopLevelArtboards(child, artboards);
@@ -1188,6 +1232,7 @@ export async function captureFigmaCanvas(
     const frameIds = [...new Set(artboards.map((node) => node.id))].filter((id) => capturedRootIds.has(id));
     // An emptied section is still recorded when selected, so re-capturing it removes its old screens.
     if (!frameIds.length && !keepEmpty) return [];
+    const parentSectionId = parentSectionIdOf(section);
     return [{
       sourceSectionId: section.id,
       sourcePageId: pageId,
@@ -1198,6 +1243,7 @@ export async function captureFigmaCanvas(
       height: rect.height,
       fill: sectionFillHex(section),
       frameIds,
+      ...(parentSectionId ? { parentSectionId } : {}),
     }];
   });
   const selectedSectionCount = scope === "selected" && !captureAllTopLevel ? sectionRecords.length : 0;

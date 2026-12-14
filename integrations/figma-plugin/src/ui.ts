@@ -469,9 +469,12 @@ function updateCaptureSummary(capture: CaptureReadyMessage, width: number, heigh
   const captureScopeSummary = capture.captureAllTopLevel
     ? "All top-level frames and components on the current page (merge)"
     : formatFigmaCaptureScope(capture.scope === "selected" ? capture.payload.sourceMetadata.captureScope : capture.scope);
-  const selectedSections = capture.scope === "selected" && !capture.captureAllTopLevel
+  const capturedSections = capture.scope === "selected" && !capture.captureAllTopLevel
     ? captureSectionRecords(capture.payload.sourceMetadata)
     : [];
+  // Nested sections come along with the section around them, so only the outer ones are named.
+  const capturedSectionIds = new Set(capturedSections.map((section) => section.sourceSectionId));
+  const selectedSections = capturedSections.filter((section) => !section.parentSectionId || !capturedSectionIds.has(section.parentSectionId));
   const sectionSummary = selectedSections.length
     ? ` · replaces section${selectedSections.length === 1 ? "" : "s"} ${selectedSections.map((section) => `${section.name} (${section.frameIds.length})`).join(", ")} in Handoff`
     : "";
