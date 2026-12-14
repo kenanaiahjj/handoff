@@ -17,3 +17,8 @@ integrations/figma-plugin/manifest.json
 # Built by apps/web prebuild; the download route fills in the server address.
 apps/web/figma-plugin-template/
 .vercel
+
+# Local scratch: exports, experiments, harnesses, Claude Code settings
+output/
+work/
+.claude/
