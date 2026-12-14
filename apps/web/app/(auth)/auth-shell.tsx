@@ -40,7 +40,7 @@ export function AuthShell({
               className="auth-shell-icon size-12 rounded-[14px]"
               height={48}
               priority
-              src="/icons/asbir-handoff-v2-180.png"
+              src="/icons/asbir-handoff-v5-180.png"
               width={48}
             />
           </Link>

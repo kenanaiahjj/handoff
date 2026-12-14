@@ -330,7 +330,7 @@ export function ViewerHome({
         <HandoffTabs current={null} homeHref={homeHref} />
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4 sm:px-6">
           <Link aria-label="Asbir Handoff home" className="flex min-w-0 items-center gap-2.5 rounded-[8px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/40" href={homeHref}>
-            <Image alt="" className="size-7 rounded-[8px]" height={28} src="/icons/asbir-handoff-v2-180.png" width={28} />
+            <Image alt="" className="size-7 rounded-[8px]" height={28} src="/icons/asbir-handoff-v5-180.png" width={28} />
             <span className="truncate text-[14px] font-semibold tracking-[-0.01em]">{title}</span>
           </Link>
           <div className="relative ml-auto">
