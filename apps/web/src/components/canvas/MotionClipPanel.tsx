@@ -92,7 +92,8 @@ function MotionVideo({ clip }: { clip: MotionClip }) {
   }
 
   return (
-    <div className="flex flex-col gap-2" onKeyDown={onKeyDown}>
+    // Focusable, so clicking the video sends , . and Space here (the keys step frames and play).
+    <div className="flex flex-col gap-2 outline-none" onKeyDown={onKeyDown} tabIndex={-1}>
       <div className="motion-stage">
         <video
           aria-label={clip.title || "Motion clip"}
