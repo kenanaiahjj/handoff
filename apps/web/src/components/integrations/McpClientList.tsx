@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useConfirm } from "@/src/components/ConfirmDialog";
-import { formatLastActive } from "@/src/lib/last-active";
+import { formatLastActive, type DateFormat } from "@/src/lib/last-active";
+import { getPreferences } from "@/src/client/preferences";
 
 type ClientRecord = {
   userId: string;
@@ -19,9 +20,9 @@ function isActive(client: ClientRecord) {
 }
 
 /** "Used today" / "Used 3 days ago": the same wording members see for last activity. */
-export function formatLastUsed(iso: string | null, now = Date.now()) {
+export function formatLastUsed(iso: string | null, now = Date.now(), dateFormat: DateFormat = getPreferences().dateFormat) {
   if (!iso) return "Never used";
-  const label = formatLastActive(iso, now);
+  const label = formatLastActive(iso, now, dateFormat);
   return label === "Today" || label === "Yesterday" ? `Used ${label.toLowerCase()}` : `Last used ${label}`;
 }
 

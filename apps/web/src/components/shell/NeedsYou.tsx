@@ -6,10 +6,13 @@ import { useState } from "react";
 import type { OpenMention } from "@/src/server/services/mentions";
 import { refreshAppBadge } from "./AppBadgeSync";
 import { showErrorToast } from "./Toaster";
+import { usePreference } from "@/src/client/preferences";
+import { formatExactDate, type DateFormat } from "@/src/lib/last-active";
 
 const relativeTime = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
-function timeAgo(iso: string) {
+function timeAgo(iso: string, dateFormat: DateFormat) {
+  if (dateFormat === "absolute") return formatExactDate(iso);
   const minutes = Math.round((new Date(iso).getTime() - Date.now()) / 60000);
   if (Math.abs(minutes) < 1) return "just now";
   if (Math.abs(minutes) < 60) return relativeTime.format(minutes, "minute");
@@ -21,6 +24,7 @@ function timeAgo(iso: string) {
 /** Comments that mention this person and still need a reply. Done clears one without replying. */
 export function NeedsYou({ initial, className = "" }: { initial: OpenMention[]; className?: string }) {
   const [mentions, setMentions] = useState(initial);
+  const dateFormat = usePreference("dateFormat");
 
   async function done(commentId: string) {
     const previous = mentions;
@@ -57,7 +61,7 @@ export function NeedsYou({ initial, className = "" }: { initial: OpenMention[]; 
                   <span className="font-semibold">{mention.handoffName}</span>
                 </span>
                 <span className="mt-0.5 block truncate text-[11px] text-foreground-subtle" suppressHydrationWarning>
-                  {mention.projectName} · {timeAgo(mention.createdAt)}
+                  {mention.projectName} · {timeAgo(mention.createdAt, dateFormat)}
                 </span>
                 <span className="needs-you-quote mt-3 line-clamp-3 block w-fit max-w-full @md:max-w-[64ch] text-[13px] leading-5 text-foreground">{mention.excerpt}</span>
               </Link>

@@ -1,6 +1,8 @@
 "use client";
 
-import { Fragment, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
+import { setPreference, usePreference } from "@/src/client/preferences";
+import type { UserPreferences } from "@/src/lib/user-preferences";
 
 export type ProjectGridItem = {
   id: string;
@@ -18,33 +20,11 @@ export type ProjectGridItem = {
 type Sort = "updated" | "name" | "created";
 const sortLabels: Record<Sort, string> = { updated: "Recently updated", name: "Name", created: "Newest" };
 
-type View = "folders" | "list";
-const viewKey = "asbir-projects-view";
-const viewListeners = new Set<() => void>();
+type View = UserPreferences["homeView"];
 
-/** Cards or list, remembered in this browser. Storage can be blocked; then it just doesn't stick. */
-function readView(): View {
-  try {
-    return window.localStorage.getItem(viewKey) === "list" ? "list" : "folders";
-  } catch {
-    return "folders";
-  }
-}
+/** Cards or list: saved with the person's preferences (only in this browser when signed out). */
 function writeView(view: View) {
-  try {
-    window.localStorage.setItem(viewKey, view);
-  } catch {
-    // Private windows and blocked storage: the choice lasts until the page reloads.
-  }
-  viewListeners.forEach((listener) => listener());
-}
-function subscribeView(listener: () => void) {
-  viewListeners.add(listener);
-  window.addEventListener("storage", listener);
-  return () => {
-    viewListeners.delete(listener);
-    window.removeEventListener("storage", listener);
-  };
+  void setPreference("homeView", view);
 }
 
 function ViewSwitch({ view }: { view: View }) {
@@ -69,7 +49,7 @@ function ViewSwitch({ view }: { view: View }) {
  */
 export function ProjectGrid({ items, trailing, trailingRow }: { items: ProjectGridItem[]; trailing?: ReactNode; trailingRow?: ReactNode }) {
   const [query, setQuery] = useState("");
-  const view = useSyncExternalStore(subscribeView, readView, () => "folders" as View);
+  const view = usePreference("homeView");
   const [sort, setSort] = useState<Sort>("updated");
   const showTools = items.length >= 4;
   const needle = query.trim().toLowerCase();

@@ -1,17 +1,24 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { usePreference } from "@/src/client/preferences";
+import { formatExactDate } from "@/src/lib/last-active";
 
 const subscribe = () => () => {};
 
-/** A time in the viewer's own time zone (the server would otherwise render it in UTC). */
+/**
+ * A time in the viewer's own time zone (the server would otherwise render it in UTC). "ago" and "day"
+ * follow the Dates preference: relative ("2h ago", "Today") or the exact date.
+ */
 export function LocalTime({ iso, format }: { iso: string; format: "time" | "day" | "ago" }) {
+  const exact = usePreference("dateFormat") === "absolute";
   const text = useSyncExternalStore(
     subscribe,
     () => {
       const date = new Date(iso);
       if (format === "time") return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-      if (format === "ago") return timeAgo(date.getTime(), Date.now());
+      if (format === "ago") return exact ? formatExactDate(date.getTime(), { time: false }) : timeAgo(date.getTime(), Date.now());
+      if (exact) return date.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
       const today = new Date();
       const yesterday = new Date(today);
       yesterday.setDate(today.getDate() - 1);

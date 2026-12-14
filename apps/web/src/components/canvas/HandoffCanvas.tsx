@@ -44,6 +44,7 @@ import { ProjectInfoPanel } from "./ProjectInfoPanel";
 import { showToast } from "@/src/components/shell/Toaster";
 import type { ProjectTeamMember } from "@/src/server/services/project-access";
 import { getMeasureUnit, measureUnits, setMeasureUnit } from "./measure-unit";
+import { getPreferences, loadAccountPreferences, setPreference, usePreference } from "@/src/client/preferences";
 import { hasVisibleLayoutGrids } from "./LayoutGridOverlay";
 import { formatComparisonChangeCount } from "./compare-presentation";
 import { formatCapturedAt } from "./captured-at";
@@ -183,22 +184,15 @@ function getServerLocationHash() {
 
 const MOBILE_PANEL_FOCUSABLE_SELECTOR = "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1'])";
 
-/** Per-browser canvas preferences (side panels, change highlights). Storage can be unavailable. */
-function readCanvasPreference(name: string, fallback: boolean) {
-  try {
-    const value = localStorage.getItem("asbir.canvas." + name);
-    return value === null ? fallback : value === "1";
-  } catch {
-    return fallback;
-  }
+/** Canvas preferences (side panels, change highlights): saved with the person's preferences. */
+type CanvasPreference = "screensPanel" | "detailsPanel" | "showChanges";
+
+function readCanvasPreference(name: CanvasPreference) {
+  return getPreferences()[`canvas.${name}`];
 }
 
-function writeCanvasPreference(name: string, value: boolean) {
-  try {
-    localStorage.setItem("asbir.canvas." + name, value ? "1" : "0");
-  } catch {
-    // Private mode or blocked storage: the preference lasts for this page only.
-  }
+function writeCanvasPreference(name: CanvasPreference, value: boolean) {
+  void setPreference(`canvas.${name}`, value);
 }
 
 function getFocusableElements(container: HTMLElement) {
@@ -404,9 +398,9 @@ export function HandoffCanvas({
     const updateLayout = () => {
       setIsMobile(media.matches);
       // Desktop remembers which side panels were hidden; on small screens both start closed.
-      setStatesOpen(!media.matches && readCanvasPreference("screensPanel", true));
-      setDetailsOpen(readCanvasPreference("detailsPanel", true));
-      setShowChanges(readCanvasPreference("showChanges", true));
+      setStatesOpen(!media.matches && readCanvasPreference("screensPanel"));
+      setDetailsOpen(readCanvasPreference("detailsPanel"));
+      setShowChanges(readCanvasPreference("showChanges"));
       setMobilePanelOpenOverride(null);
       setLayoutReady(true);
     };
@@ -424,6 +418,25 @@ export function HandoffCanvas({
   useEffect(() => {
     if (layoutReady) writeCanvasPreference("showChanges", showChanges);
   }, [layoutReady, showChanges]);
+
+  // The account's preferences arrive after the first paint on a new browser (and change from another
+  // tab or the Preferences page): follow them. Toggling here writes them, so both stay in step.
+  const preferredScreensPanel = usePreference("canvas.screensPanel");
+  const preferredDetailsPanel = usePreference("canvas.detailsPanel");
+  const preferredShowChanges = usePreference("canvas.showChanges");
+  useEffect(() => {
+    if (!layoutReady || isMobile) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- mirrors the saved preference, which lives outside React.
+    setStatesOpen(preferredScreensPanel);
+    setDetailsOpen(preferredDetailsPanel);
+  }, [isMobile, layoutReady, preferredDetailsPanel, preferredScreensPanel]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- mirrors the saved preference, which lives outside React.
+    if (layoutReady) setShowChanges(preferredShowChanges);
+  }, [layoutReady, preferredShowChanges]);
+  useEffect(() => {
+    void loadAccountPreferences();
+  }, []);
 
   // Switching panels from the toolbar or a menu (comments, AI tools) brings a hidden details panel back.
   const previousPanelModeRef = useRef(panelMode);

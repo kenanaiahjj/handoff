@@ -11,3 +11,12 @@ test("lengths show in the chosen unit", () => {
   assert.equal(formatLengthNumber(24, "rem"), "1.5");
   assert.equal(formatLength(Number.NaN, "px"), "—");
 });
+
+test("rem uses the chosen root size", () => {
+  assert.equal(formatLength(24, "rem", 16), "1.5 rem");
+  assert.equal(formatLength(24, "rem", 10), "2.4 rem");
+  assert.equal(formatLength(13, "rem", 8), "1.625 rem");
+  assert.equal(formatLengthNumber(20, "rem", 10), "2");
+  // Other units ignore it.
+  assert.equal(formatLength(24, "px", 10), "24 px");
+});

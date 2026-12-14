@@ -17,11 +17,12 @@ import { showErrorToast } from "./Toaster";
 import { OpenHandoffLink } from "./OpenHandoffLink";
 import { RecentHandoffs } from "./RecentHandoffs";
 import type { OpenedHandoff } from "@/src/server/services/workspace-activity";
+import { setPreference, usePreference } from "@/src/client/preferences";
+import { formatExactDate, type DateFormat } from "@/src/lib/last-active";
 
 type Filter = "all" | "updated";
 type HomeView = "tiles" | "list";
 
-const viewKey = "asbir-home-view";
 const collapsedKey = "asbir-home-collapsed";
 
 function readLocal<T>(key: string, fallback: T): T {
@@ -58,7 +59,8 @@ type ViewerGroup = { key: string; title: string; iconUrl: string | null; newCoun
 
 const relativeTime = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
-function timeAgo(iso: string) {
+function timeAgo(iso: string, dateFormat: DateFormat) {
+  if (dateFormat === "absolute") return formatExactDate(iso, { time: false });
   const seconds = (new Date(iso).getTime() - Date.now()) / 1000;
   const steps: Array<[Intl.RelativeTimeFormatUnit, number]> = [
     ["year", 31536000],
@@ -182,17 +184,16 @@ export function ViewerHome({
     }
   }
 
-  // Tiles or a dense list, and which groups are folded away: remembered on this device.
-  const [view, setView] = useState<HomeView>("tiles");
+  // Tiles or list is the "Home view" preference (saved on the account); folded groups stay on this device.
+  const view: HomeView = usePreference("homeView") === "list" ? "list" : "tiles";
+  const dateFormat = usePreference("dateFormat");
   const [collapsed, setCollapsed] = useState<string[]>([]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read from localStorage, only available after mount.
-    setView(readLocal<HomeView>(viewKey, "tiles") === "list" ? "list" : "tiles");
     setCollapsed(readLocal<string[]>(collapsedKey, []));
   }, []);
   function chooseView(next: HomeView) {
-    setView(next);
-    writeLocal(viewKey, next);
+    void setPreference("homeView", next === "list" ? "list" : "folders");
   }
   function toggleCollapsed(groupKey: string) {
     setCollapsed((current) => {
@@ -487,7 +488,7 @@ export function ViewerHome({
                     </button>
                   ) : null}
                   <span aria-hidden="true" className="flex-1 sm:hidden" />
-                  <span className="ml-auto hidden shrink-0 text-[12px] text-foreground-subtle sm:inline" suppressHydrationWarning>Updated {timeAgo(group.updatedAt)}</span>
+                  <span className="ml-auto hidden shrink-0 text-[12px] text-foreground-subtle sm:inline" suppressHydrationWarning>Updated {timeAgo(group.updatedAt, dateFormat)}</span>
                   <button
                     aria-label={pins.includes(pinKeyFor(group.key)) ? `Unpin ${group.title}` : `Pin ${group.title} to the top`}
                     aria-pressed={pins.includes(pinKeyFor(group.key))}
@@ -525,7 +526,7 @@ export function ViewerHome({
                               <span className="truncate">{handoff.publishedBy.name.split(" ")[0]}</span>
                             </span>
                           ) : null}
-                          <span className="w-20 shrink-0 text-right text-[12px] text-foreground-subtle" suppressHydrationWarning>{timeAgo(handoff.updatedAt)}</span>
+                          <span className="w-20 shrink-0 text-right text-[12px] text-foreground-subtle" suppressHydrationWarning>{timeAgo(handoff.updatedAt, dateFormat)}</span>
                           <svg aria-hidden="true" className="size-4 shrink-0 text-foreground-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" /></svg>
                         </Link>
                       </li>
@@ -565,7 +566,7 @@ export function ViewerHome({
                                 {showWorkspaceNames ? `${handoff.projectName} · ` : ""}
                                 {handoff.publishedBy ? `${handoff.publishedBy.name.split(" ")[0]} · ` : ""}
                                 {handoff.versionLabel ? `${versionText(handoff.versionLabel)} · ` : ""}
-                                {timeAgo(handoff.updatedAt)}
+                                {timeAgo(handoff.updatedAt, dateFormat)}
                               </span>
                             </span>
                           </span>

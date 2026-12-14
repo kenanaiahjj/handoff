@@ -7,6 +7,7 @@ import { useConfirm } from "@/src/components/ConfirmDialog";
 import type { Member } from "@/src/server/services/members";
 import { inviteRoleLabel, inviteRoles, jobRoles, memberRoleLabel, memberRoleValue, workspaceRoleDetails, type InviteRole } from "@/src/lib/team-roles";
 import { dayMs, formatLastActive } from "@/src/lib/last-active";
+import { usePreference } from "@/src/client/preferences";
 
 type RoleFilter = "all" | "requests" | Member["role"];
 type SortKey = "name" | "active" | "joined";
@@ -97,6 +98,7 @@ export function TeamDirectory({
   const { confirm, dialog } = useConfirm();
   // Read once per render pass; relative dates don't need to tick.
   const [now] = useState(() => Date.now());
+  const dateFormat = usePreference("dateFormat");
 
   const counts = useMemo(() => {
     const byRole: Record<string, number> = {};
@@ -294,7 +296,7 @@ export function TeamDirectory({
         {shown.map((member) => {
           const isYou = member.id === currentUserId;
           const locked = !canEdit || isYou;
-          const lastActive = formatLastActive(member.lastActiveAt, now);
+          const lastActive = formatLastActive(member.lastActiveAt, now, dateFormat);
           return (
             <li className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] px-3 py-2.5 transition-colors hover:bg-white/[0.04]" key={member.id}>
               <Avatar name={member.name} size={32} src={member.image} />

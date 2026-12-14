@@ -1,57 +1,35 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { getPreferences, setPreference, usePreference } from "../../client/preferences";
 import { formatPixelValue } from "../../lib/format-pixel-value";
+import { measureUnits, type MeasureUnit } from "../../lib/user-preferences";
 
 /**
  * How lengths are shown in the inspector. Figma works in points at 1x, so pt (iOS) and dp (Android)
- * are the same numbers as px with a different unit; rem divides by a 16 px root.
+ * are the same numbers as px with a different unit; rem divides by the root size (Preferences, 16 px
+ * by default). Both are saved with the person's preferences.
  */
-export const measureUnits = ["px", "pt", "dp", "rem"] as const;
-export type MeasureUnit = (typeof measureUnits)[number];
-
-const storageKey = "asbir-measure-unit";
-const changeEvent = "asbir:measure-unit";
-const remBase = 16;
+export { measureUnits, type MeasureUnit };
 
 export function getMeasureUnit(): MeasureUnit {
-  try {
-    const stored = localStorage.getItem(storageKey);
-    return measureUnits.includes(stored as MeasureUnit) ? (stored as MeasureUnit) : "px";
-  } catch {
-    return "px";
-  }
+  return getPreferences().measureUnit;
 }
 
 export function setMeasureUnit(unit: MeasureUnit) {
-  try {
-    localStorage.setItem(storageKey, unit);
-  } catch {
-    // Storage blocked: the choice lasts until reload.
-  }
-  currentOverride = unit;
-  window.dispatchEvent(new Event(changeEvent));
+  void setPreference("measureUnit", unit);
 }
 
-let currentOverride: MeasureUnit | null = null;
-const read = () => currentOverride ?? getMeasureUnit();
+const read = () => getMeasureUnit();
+const readRemBase = () => getPreferences().remBase;
 
-function subscribe(onChange: () => void) {
-  window.addEventListener(changeEvent, onChange);
-  window.addEventListener("storage", onChange);
-  return () => {
-    window.removeEventListener(changeEvent, onChange);
-    window.removeEventListener("storage", onChange);
-  };
-}
-
-/** The chosen unit; re-renders when it changes (here or in another tab). */
+/** The chosen unit; re-renders when it or the rem base changes (here, in another tab or from the account). */
 export function useMeasureUnit() {
-  return useSyncExternalStore(subscribe, read, () => "px" as MeasureUnit);
+  usePreference("remBase");
+  return usePreference("measureUnit");
 }
 
 /** A captured px length shown in the chosen unit, for example "16 pt" or "1 rem". */
-export function formatLength(value: number, unit: MeasureUnit = read()) {
+export function formatLength(value: number, unit: MeasureUnit = read(), remBase = readRemBase()) {
   if (!Number.isFinite(value)) return "—";
   if (unit === "rem") {
     const rem = Math.round((value / remBase) * 1000) / 1000;
@@ -61,6 +39,6 @@ export function formatLength(value: number, unit: MeasureUnit = read()) {
 }
 
 /** Same, without the unit suffix (for tight spots that already label the unit). */
-export function formatLengthNumber(value: number, unit: MeasureUnit = read()) {
-  return formatLength(value, unit).replace(/\s\S+$/, "");
+export function formatLengthNumber(value: number, unit: MeasureUnit = read(), remBase = readRemBase()) {
+  return formatLength(value, unit, remBase).replace(/\s\S+$/, "");
 }
