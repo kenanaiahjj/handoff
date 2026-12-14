@@ -121,6 +121,16 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
     itemsRef.current = saved;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the box lives in localStorage, only readable after mount.
     setItems(saved);
+    // Another tab on the same version changed the box: follow it, so this tab doesn't say
+    // "already in the box" for something emptied there, or write back what was taken out.
+    const sync = (event: StorageEvent) => {
+      if (event.key !== storageKey && event.key !== null) return;
+      const next = readItems(storageKey);
+      itemsRef.current = next;
+      setItems(next);
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
   }, [storageKey]);
 
   const commit = useCallback((next: AssetBoxItem[]) => {
@@ -256,8 +266,10 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
   }, [byId, gulp]);
 
   const add = useCallback((incoming: AssetBoxItem[], origin: Origin = null) => {
-    const current = itemsRef.current;
-    const fresh = incoming.filter((item) => !current.some((existing) => existing.key === item.key));
+    // Only what the box shows counts as already in it: an item whose screen isn't in this version
+    // is hidden, so it is replaced rather than blocking the add.
+    const current = itemsRef.current.filter((existing) => byId.has(existing.frameId) || !incoming.some((item) => item.key === existing.key));
+    const fresh = incoming.filter((item, index) => !current.some((existing) => existing.key === item.key) && incoming.findIndex((other) => other.key === item.key) === index);
     if (!fresh.length) {
       say(incoming.length === 1 ? `“${incoming[0].name}” is already in the box` : `All ${incoming.length} are already in the box`, true);
       return;
@@ -270,22 +282,26 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
       const flew = fresh.slice(0, 8).map((item, index) => fly(item, origin, index * 70)).some(Boolean);
       if (!flew) gulp();
     });
-  }, [commit, fly, gulp, say]);
+  }, [byId, commit, fly, gulp, say]);
 
   const remove = useCallback((key: string) => commit(itemsRef.current.filter((item) => item.key !== key)), [commit]);
 
   const panelRef = useRef<HTMLDivElement | null>(null);
   /** Emptying in progress: the box stays up with its flaps open until everything has spilled out. */
   const [emptying, setEmptying] = useState(false);
+  /** What was in the box when it was emptied, shown while its tiles dissolve. */
+  const [leaving, setLeaving] = useState<AssetBoxItem[] | null>(null);
   /**
    * Emptying the box: the tiles dissolve up out of the panel, the panel closes, then the box tips
    * onto its side, a handful of odds and ends spills out in an arc and tumbles away, and it rights itself.
    */
   const empty = useCallback(() => {
-    if (reducedMotion() || !itemsRef.current.length) {
-      commit([]);
-      return;
-    }
+    const was = itemsRef.current;
+    // Emptied at once, so anything added while it animates goes in (and isn't "already in the box");
+    // the panel keeps showing what was there until it has dissolved.
+    commit([]);
+    if (reducedMotion() || !was.length) return;
+    setLeaving(was);
     setEmptying(true);
     const tiles = [...(panelRef.current?.querySelectorAll<HTMLElement>(".asset-tile") ?? [])];
     tiles.forEach((tile, index) => tile.animate([
@@ -296,6 +312,7 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
 
     window.setTimeout(() => {
       setOpen(false);
+      setLeaving(null);
       const crate = crateRef.current;
       const inside = insideRef.current?.getBoundingClientRect();
       // Tip over onto its right side (pivoting on that bottom corner), give a shake, then rock back upright.
@@ -333,14 +350,11 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
           spill.onfinish = spill.oncancel = () => bit.remove();
         });
       }
-      window.setTimeout(() => {
-        commit([]);
-        setEmptying(false);
-      }, 1300);
+      window.setTimeout(() => setEmptying(false), 1300);
     }, dissolve);
   }, [commit]);
   const toggleOpen = useCallback(() => setOpen((value) => !value), []);
-  const has = useCallback((key: string) => items.some((item) => item.key === key), [items]);
+  const has = useCallback((key: string) => shown.some((item) => item.key === key), [shown]);
 
   // Light up as a drop target while a screen is dragged anywhere on the page.
   useEffect(() => {
@@ -424,7 +438,9 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
   useEffect(() => {
     if (apiRef) apiRef.current = api;
   }, [api, apiRef]);
-  const count = shown.length;
+  // While emptying, the panel and count still show what was in it until it has dissolved.
+  const listed = leaving ? leaving.filter((item) => byId.has(item.frameId)) : shown;
+  const count = listed.length;
   const visible = count > 0 || dragging || open || emptying;
 
   // The box sits bottom-left of the canvas; when the canvas is narrow enough that a bottom bar (the
@@ -483,14 +499,14 @@ export function AssetBoxProvider({ storageKey, screens, zipName, apiRef, childre
             </div>
             {count ? (
               <ul className="asset-box-grid">
-                {shown.map((item, index) => {
+                {listed.map((item, index) => {
                   const screen = byId.get(item.frameId)!;
                   return (
                     <li className="asset-tile" key={item.key} style={{ ["--i" as string]: index }}>
                       <span className="asset-tile-art"><AssetThumb area={item.area} screen={screen} size={64} /></span>
                       <span className="asset-tile-name" title={item.kind === "element" ? `${item.name} · in ${screen.name}` : item.name}>{item.name}</span>
                       <span className="asset-tile-kind">{item.kind === "screen" ? "Screen" : "Element"}</span>
-                      <button aria-label={`Take ${item.name} out of the box`} className="asset-tile-remove" onClick={() => remove(item.key)} type="button">
+                      <button aria-label={`Take ${item.name} (${item.kind === "screen" ? "screen" : "element"}) out of the box`} className="asset-tile-remove" onClick={() => remove(item.key)} type="button">
                         <svg aria-hidden="true" className="size-2.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" /></svg>
                       </button>
                     </li>
