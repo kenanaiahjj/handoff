@@ -1,7 +1,7 @@
 import { getDatabase } from "../db";
+import { slackPreferences, type SlackPreference } from "../../lib/user-preferences";
 
-export const slackPreferences = ["all", "mentions", "off"] as const;
-export type SlackPreference = (typeof slackPreferences)[number];
+export { slackPreferences, type SlackPreference };
 
 export async function getSlackPreference(userId: string): Promise<SlackPreference> {
   const row = (await getDatabase().prepare("SELECT slack FROM notification_preference WHERE user_id = ?").get(userId)) as { slack: SlackPreference } | undefined;
