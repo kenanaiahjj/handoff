@@ -1,5 +1,4 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getDatabase, isUniqueConstraintViolation } from "@/src/server/db";
 import { createHandoffVersion, type CreateHandoffVersionInput } from "@/src/server/repositories/versions";
@@ -11,6 +10,8 @@ import {
 } from "@/src/server/services/import-snapshot";
 import { getSupabaseStorageUrl, objectStore } from "@/src/server/storage/supabase-object-store";
 import type { ObjectStore } from "@/src/server/storage/object-store";
+import { getStorageObjectInfo, storageBucket } from "@/src/server/storage/object-info";
+import { cleanupExpiredMotionUploads } from "@/src/server/services/motion-clips";
 type ProjectAuthorizer = typeof import("@/src/server/workspace-access").requireProjectMember;
 type ProjectMemberAccessError = Error & { status: 401 | 403 | 404 };
 
@@ -130,39 +131,6 @@ async function readIntentJson(request: Request) {
   } catch {
     throw new SnapshotImportError("Send upload details as valid JSON.", 400);
   }
-}
-
-function storageBucket() {
-  return process.env.SUPABASE_STORAGE_BUCKET?.trim() || "handoff-assets";
-}
-
-function storageClient() {
-  const url = process.env.SUPABASE_URL?.trim();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !serviceRoleKey) throw new Error("Supabase Storage is not configured.");
-  return createClient(url, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
-    global: { headers: { "X-Client-Info": "asbir-handoff-server" } },
-  });
-}
-
-async function getStorageObjectInfo(objectKey: string) {
-  if (process.env.NODE_ENV === "development" && process.env.ASBIR_LOCAL_DEV_MODE === "1") {
-    const stored = await objectStore.get(objectKey);
-    return stored ? { size: stored.bytes.byteLength, contentType: stored.contentType } : null;
-  }
-
-  const { data, error } = await storageClient().storage.from(storageBucket()).info(objectKey);
-  if (error) {
-    const status = "statusCode" in error ? Number(error.statusCode) : Number.NaN;
-    if (status === 404 || /not found/i.test(error.message)) return null;
-    throw error;
-  }
-  const size = Number(data.size);
-  if (!Number.isSafeInteger(size) || typeof data.contentType !== "string") {
-    throw new Error("Supabase Storage returned invalid object metadata.");
-  }
-  return { size, contentType: data.contentType };
 }
 
 async function cleanupExpiredUploads(database: Database, storage: UploadDependencies["storage"], now: string) {
@@ -290,6 +258,8 @@ export function createPackageImportHandlers(overrides: UploadOverrides = {}) {
       const uploadId = randomUUID();
       const objectKey = randomBytes(24).toString("hex");
       await cleanupExpiredUploads(database, dependencies.storage, createdAt);
+      // Unfinished motion clip uploads expire the same way.
+      await cleanupExpiredMotionUploads(database, dependencies.storage, createdAt).catch(() => 0);
       await database.prepare(
         `INSERT INTO package_import_upload
           (id, workspace_id, project_id, handoff_id, handoff_name, version_label, release_note,

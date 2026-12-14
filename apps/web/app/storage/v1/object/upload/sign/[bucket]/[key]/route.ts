@@ -1,6 +1,7 @@
 import { getDatabase } from "@/src/server/db";
 import { verifyLocalObjectToken } from "@/src/server/storage/local-object-store";
 import { objectStore } from "@/src/server/storage/supabase-object-store";
+import { MOTION_POSTER_MAX_BYTES } from "@/src/lib/motion-clip-files";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -60,6 +61,25 @@ function implementationCheckUpload(contentType: string, contentLength: string | 
   return { sizeBytes: size, contentType };
 }
 
+/** A motion clip's recording or its poster, while its upload is pending. Never fails before the migration. */
+async function motionUploadDeclaration(key: string, contentLength: string | null) {
+  try {
+    const row = (await getDatabase().prepare(
+      `SELECT object_key AS objectKey, size_bytes AS sizeBytes, content_type AS contentType
+       FROM motion_clip
+       WHERE status = 'pending' AND expires_at > ? AND (object_key = ? OR poster_object_key = ?)
+       LIMIT 1`,
+    ).get(new Date().toISOString(), key, key)) as { objectKey: string; sizeBytes: number; contentType: string } | undefined;
+    if (!row) return undefined;
+    if (row.objectKey === key) return { sizeBytes: row.sizeBytes, contentType: row.contentType };
+    const size = Number(contentLength);
+    if (!Number.isSafeInteger(size) || size < 1 || size > MOTION_POSTER_MAX_BYTES) return undefined;
+    return { sizeBytes: size, contentType: "image/webp" };
+  } catch {
+    return undefined;
+  }
+}
+
 export async function PUT(
   request: Request,
   context: { params: Promise<{ bucket: string; key: string }> },
@@ -86,6 +106,7 @@ export async function PUT(
      LIMIT 1`,
   ).get(key, new Date().toISOString(), key, new Date().toISOString()) as
     { sizeBytes: number; contentType: string } | undefined
+    ?? await motionUploadDeclaration(key, request.headers.get("content-length"))
     // MCP check_implementation screenshots have no declaration row; Supabase's signed URL alone allows them.
     ?? implementationCheckUpload(contentType, request.headers.get("content-length"));
 
