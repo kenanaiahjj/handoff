@@ -30,6 +30,7 @@ export { formatFigmaCaptureScope } from "./figma-capture-scope";
 export {
   captureSectionRecords,
   mergeCaptureSections,
+  sectionAncestorIds,
   sectionReplacedFrameIds,
   type CaptureSectionRecord,
 } from "./capture-sections";

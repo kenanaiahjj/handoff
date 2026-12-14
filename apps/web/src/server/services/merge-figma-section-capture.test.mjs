@@ -214,3 +214,130 @@ test("section records ignore malformed entries", () => {
     { sourceSectionId: "b", sourcePageId: null, name: "Untitled section", x: 0, y: 0, width: 10, height: 10, fill: null, frameIds: ["f"] },
   ]);
 });
+
+// Nested sections: "shop" holds "intro" directly and a nested "checkout" section with two screens.
+// The parent's record lists every screen inside it, nested ones too.
+function nestedBaseline() {
+  return snapshot(
+    [frame("intro", undefined, 0), frame("pay", undefined, 120), frame("receipt", undefined, 240), frame("loose", undefined, 700)],
+    "selected sections",
+    [section("shop", ["intro", "pay", "receipt"]), section("checkout", ["pay", "receipt"], { width: 300, parentSectionId: "shop" })],
+  );
+}
+
+function sectionSummary(merged) {
+  return captureSectionRecords(merged.snapshot.sourceMetadata).map(({ sourceSectionId, frameIds, parentSectionId }) => [sourceSectionId, frameIds, parentSectionId ?? null]);
+}
+
+test("nested sections: re-capturing the parent replaces it and its nested section", () => {
+  // In Figma: "receipt" was deleted and "confirm" added to checkout.
+  const incoming = snapshot([frame("intro", "frame-001-intro", 0), frame("pay", "frame-002-pay", 120), frame("confirm", "frame-003-confirm", 360)], "selected sections", [
+    section("shop", ["intro", "pay", "confirm"]),
+    section("checkout", ["pay", "confirm"], { width: 300, parentSectionId: "shop" }),
+  ]);
+  const merged = merge(nestedBaseline(), incoming);
+  assert.deepEqual(merged.snapshot.frames.map((item) => item.sourceFrameId), ["intro", "pay", "loose", "confirm"]);
+  assert.deepEqual(merged.snapshot.sourceMetadata.sectionRemovedFrameIds, ["receipt"]);
+  assert.deepEqual(sectionSummary(merged), [
+    ["shop", ["intro", "pay", "confirm"], null],
+    ["checkout", ["pay", "confirm"], "shop"],
+  ]);
+});
+
+test("nested sections: re-capturing only the nested section keeps the parent's screens", () => {
+  // In Figma: "receipt" was deleted and "confirm" added to checkout; only checkout is captured.
+  const incoming = snapshot([frame("pay", "frame-001-pay", 120), frame("confirm", "frame-002-confirm", 360)], "selected sections", [
+    section("checkout", ["pay", "confirm"], { width: 300, parentSectionId: "shop" }),
+  ]);
+  const merged = merge(nestedBaseline(), incoming);
+  assert.deepEqual(merged.snapshot.frames.map((item) => item.sourceFrameId), ["intro", "pay", "loose", "confirm"]);
+  assert.deepEqual(merged.snapshot.sourceMetadata.sectionRemovedFrameIds, ["receipt"]);
+  assert.deepEqual(sectionSummary(merged), [
+    ["shop", ["intro", "pay", "confirm"], null],
+    ["checkout", ["pay", "confirm"], "shop"],
+  ], "the parent keeps intro and its nested screens, and takes in the new one");
+});
+
+test("nested sections: a screen moved out of the nested section into the parent stays in the parent", () => {
+  // In Figma: "receipt" moved out of checkout and now sits directly in shop.
+  const incoming = snapshot([frame("intro", "frame-001-intro", 0), frame("pay", "frame-002-pay", 120), frame("receipt", "frame-003-receipt", 240)], "selected sections", [
+    section("shop", ["intro", "pay", "receipt"]),
+    section("checkout", ["pay"], { width: 300, parentSectionId: "shop" }),
+  ]);
+  const merged = merge(nestedBaseline(), incoming);
+  assert.deepEqual(merged.snapshot.frames.map((item) => item.sourceFrameId), ["intro", "pay", "receipt", "loose"]);
+  assert.equal(merged.snapshot.sourceMetadata.sectionRemovedFrameIds, undefined);
+  assert.deepEqual(sectionSummary(merged), [
+    ["shop", ["intro", "pay", "receipt"], null],
+    ["checkout", ["pay"], "shop"],
+  ]);
+
+  // Re-capturing only the nested section can't tell a moved screen from a deleted one, so (as with
+  // flat sections) the screen that left it is removed; re-capturing the parent brings it back.
+  const childOnly = merge(nestedBaseline(), snapshot([frame("pay", "frame-001-pay", 120)], "selected sections", [
+    section("checkout", ["pay"], { width: 300, parentSectionId: "shop" }),
+  ]));
+  assert.deepEqual(childOnly.snapshot.sourceMetadata.sectionRemovedFrameIds, ["receipt"]);
+  assert.deepEqual(sectionSummary(childOnly), [
+    ["shop", ["intro", "pay"], null],
+    ["checkout", ["pay"], "shop"],
+  ]);
+});
+
+test("nested sections: deleting the nested section in Figma and re-capturing the parent drops its folder", () => {
+  // In Figma: checkout was ungrouped, so its screens sit directly in shop.
+  const incoming = snapshot([frame("intro", "frame-001-intro", 0), frame("pay", "frame-002-pay", 120), frame("receipt", "frame-003-receipt", 240)], "selected sections", [
+    section("shop", ["intro", "pay", "receipt"]),
+  ]);
+  const merged = merge(nestedBaseline(), incoming);
+  assert.deepEqual(merged.snapshot.frames.map((item) => item.sourceFrameId), ["intro", "pay", "receipt", "loose"]);
+  assert.deepEqual(sectionSummary(merged), [["shop", ["intro", "pay", "receipt"], null]]);
+
+  // Deleted along with its screens: they leave the version and the folder goes too.
+  const withScreens = merge(nestedBaseline(), snapshot([frame("intro", "frame-001-intro", 0)], "selected sections", [section("shop", ["intro"])]));
+  assert.deepEqual(withScreens.snapshot.frames.map((item) => item.sourceFrameId), ["intro", "loose"]);
+  assert.deepEqual(sectionSummary(withScreens), [["shop", ["intro"], null]]);
+});
+
+test("nested sections: a screen moved from a nested section into another re-captured section leaves both", () => {
+  const baseline = nestedBaseline();
+  baseline.frames.push(frame("help", undefined, 900));
+  baseline.assets.push(asset("help-render"));
+  baseline.sourceMetadata.sections.push(section("support", ["help"], { x: 880 }));
+  const incoming = snapshot([frame("help", "frame-001-help", 900), frame("receipt", "frame-002-receipt", 1020)], "selected sections", [section("support", ["help", "receipt"], { x: 880 })]);
+  const merged = merge(baseline, incoming);
+  assert.deepEqual(sectionSummary(merged), [
+    ["shop", ["intro", "pay"], null],
+    ["checkout", ["pay"], "shop"],
+    ["support", ["help", "receipt"], null],
+  ]);
+});
+
+test("flat sections without parentSectionId behave as before: the captured section's screens leave the other", () => {
+  // Recorded by an older plugin: two flat records, the second captured on its own once.
+  const flat = () => snapshot(
+    [frame("intro", undefined, 0), frame("pay", undefined, 120), frame("receipt", undefined, 240)],
+    "selected sections",
+    [section("shop", ["intro", "pay", "receipt"]), section("checkout", ["pay", "receipt"], { width: 300 })],
+  );
+  const merged = merge(flat(), snapshot([frame("pay", "frame-001-pay", 120), frame("receipt", "frame-002-receipt", 240)], "selected sections", [
+    section("checkout", ["pay", "receipt"], { width: 300 }),
+  ]));
+  assert.deepEqual(sectionSummary(merged), [["shop", ["intro"], null], ["checkout", ["pay", "receipt"], null]]);
+
+  // The same capture from the current plugin knows checkout sits in shop, so shop keeps them.
+  const nested = merge(flat(), snapshot([frame("pay", "frame-001-pay", 120), frame("receipt", "frame-002-receipt", 240)], "selected sections", [
+    section("checkout", ["pay", "receipt"], { width: 300, parentSectionId: "shop" }),
+  ]));
+  assert.deepEqual(sectionSummary(nested), [["shop", ["intro", "pay", "receipt"], null], ["checkout", ["pay", "receipt"], "shop"]]);
+});
+
+test("section records keep a nested section's parent and ignore a bad one", () => {
+  const records = captureSectionRecords({ sections: [
+    { sourceSectionId: "a", x: 0, y: 0, width: 10, height: 10, frameIds: ["f"] },
+    { sourceSectionId: "b", x: 0, y: 0, width: 5, height: 5, frameIds: ["f"], parentSectionId: "a" },
+    { sourceSectionId: "c", x: 0, y: 0, width: 5, height: 5, frameIds: ["f"], parentSectionId: "c" },
+    { sourceSectionId: "d", x: 0, y: 0, width: 5, height: 5, frameIds: ["f"], parentSectionId: 7 },
+  ] });
+  assert.deepEqual(records.map((record) => record.parentSectionId ?? null), [null, "a", null, null]);
+});

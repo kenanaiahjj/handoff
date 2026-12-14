@@ -18,6 +18,12 @@ export type CaptureSectionRecord = {
   fill: string | null;
   /** Top-level screens captured in the section (screens in nested sections count as this one's). */
   frameIds: string[];
+  /**
+   * The Figma ID of the section this one sits in, when it is nested. A nested section is recorded
+   * as well as its parent, whose frameIds still include the nested screens. Older captures recorded
+   * only outermost sections and leave this out.
+   */
+  parentSectionId?: string;
   /** Screens in the section left out of this capture on purpose: kept as they were, not removed. */
   skippedFrameIds?: string[];
 };
@@ -38,6 +44,9 @@ export function captureSectionRecords(sourceMetadata: Record<string, unknown> | 
     if (numbers.some((number) => typeof number !== "number" || !Number.isFinite(number))) return [];
     seen.add(record.sourceSectionId);
     const skippedFrameIds = stringList(record.skippedFrameIds);
+    const parentSectionId = typeof record.parentSectionId === "string" && record.parentSectionId && record.parentSectionId !== record.sourceSectionId
+      ? record.parentSectionId
+      : null;
     return [{
       sourceSectionId: record.sourceSectionId,
       sourcePageId: typeof record.sourcePageId === "string" ? record.sourcePageId : null,
@@ -49,8 +58,25 @@ export function captureSectionRecords(sourceMetadata: Record<string, unknown> | 
       fill: typeof record.fill === "string" && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(record.fill) ? record.fill : null,
       frameIds: stringList(record.frameIds),
       ...(skippedFrameIds.length ? { skippedFrameIds } : {}),
+      ...(parentSectionId ? { parentSectionId } : {}),
     }];
   });
+}
+
+/**
+ * The sections a section sits in, innermost first, following parentSectionId through the given
+ * records. Stops at a section that isn't recorded, and at a loop.
+ */
+export function sectionAncestorIds(sectionId: string, parentOf: ReadonlyMap<string, string | undefined>) {
+  const ancestors: string[] = [];
+  const seen = new Set([sectionId]);
+  let parent = parentOf.get(sectionId);
+  while (parent && !seen.has(parent)) {
+    ancestors.push(parent);
+    seen.add(parent);
+    parent = parentOf.get(parent);
+  }
+  return ancestors;
 }
 
 /**
@@ -84,6 +110,10 @@ export function sectionReplacedFrameIds(input: {
  * The sections of a merged version: each re-captured section replaces its earlier record, other
  * sections stay (minus screens that moved into a re-captured section or left the version), and
  * sections with no screens left are dropped.
+ *
+ * Nested sections: a section that holds a re-captured one (by parentSectionId) keeps its screens,
+ * since they are still inside it in Figma, and takes in screens newly added to the nested section.
+ * It only gives up screens that moved into a re-captured section outside it.
  */
 export function mergeCaptureSections(input: {
   baselineSections: readonly CaptureSectionRecord[];
@@ -105,6 +135,18 @@ export function mergeCaptureSections(input: {
     const { skippedFrameIds, ...record } = section;
     return { ...record, frameIds: membersOf([...section.frameIds, ...(skippedFrameIds ?? [])]) };
   };
+  // Where each section sits; the new capture knows better than the earlier version.
+  const parentOf = new Map<string, string | undefined>();
+  for (const section of input.baselineSections) parentOf.set(section.sourceSectionId, section.parentSectionId);
+  for (const section of input.incomingSections) parentOf.set(section.sourceSectionId, section.parentSectionId);
+  // Earlier sections that hold a re-captured one → the re-captured sections inside them.
+  const capturedInside = new Map<string, CaptureSectionRecord[]>();
+  for (const section of input.incomingSections) {
+    for (const ancestorId of sectionAncestorIds(section.sourceSectionId, parentOf)) {
+      if (incomingById.has(ancestorId)) continue;
+      capturedInside.set(ancestorId, [...(capturedInside.get(ancestorId) ?? []), section]);
+    }
+  }
   const merged: CaptureSectionRecord[] = [];
   for (const section of input.baselineSections) {
     const incoming = incomingById.get(section.sourceSectionId);
@@ -113,6 +155,18 @@ export function mergeCaptureSections(input: {
       continue;
     }
     if (section.sourcePageId && input.replacedPageIds?.has(section.sourcePageId)) continue;
+    const inside = capturedInside.get(section.sourceSectionId);
+    if (inside) {
+      const insideIds = new Set(inside.map((item) => item.sourceSectionId));
+      const insideFrameIds = inside.flatMap((item) => incomingRecord(item).frameIds);
+      const keep = new Set(insideFrameIds);
+      const claimedOutside = new Set(input.incomingSections
+        .filter((item) => !insideIds.has(item.sourceSectionId))
+        .flatMap((item) => item.frameIds)
+        .filter((id) => !keep.has(id)));
+      merged.push({ ...section, frameIds: membersOf([...section.frameIds, ...insideFrameIds]).filter((id) => !claimedOutside.has(id)) });
+      continue;
+    }
     merged.push({ ...section, frameIds: membersOf(section.frameIds).filter((id) => !claimed.has(id)) });
   }
   for (const section of input.incomingSections) {
