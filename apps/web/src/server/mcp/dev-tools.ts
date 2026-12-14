@@ -15,6 +15,8 @@ import { componentIdentity, summarizeScreenChanges } from "@/src/server/services
 import { screenTasks, type ImplementationTask } from "@/src/server/services/mcp-tasks";
 import { compareImplementation, cropLayer, type LayerBox } from "@/src/server/services/mcp-visual";
 import { objectStore } from "@/src/server/storage/supabase-object-store";
+import { getDatabase } from "@/src/server/db";
+import { listVisibleMotionClips } from "@/src/server/services/motion-clips";
 import { additiveWriteTool, jsonResult, readOnlyTool } from "./tool-meta";
 import { compareFromVersion } from "@/src/lib/compare-base";
 
@@ -259,11 +261,19 @@ export function registerDevReadTools(server: McpServer, workspaceId: string, all
       const counts = { total: tasks.length, todo: 0, in_progress: 0, done: 0, skipped: 0 } as Record<string, number>;
       for (const task of tasks) counts[task.status] += 1;
       if (status) tasks = tasks.filter((task) => task.status === status);
+      const pageTasks = tasks.slice(offset, offset + limit);
+      // Recordings and prototype links the designer attached to these screens: how the design moves.
+      const taskScreens = new Set(pageTasks.map((task) => task.screen.frameId));
+      const motion = taskScreens.size
+        ? (await listVisibleMotionClips(getDatabase(), objectStore, { workspaceId, handoffId, versionId: to.id, screenIds: taskScreens }).catch(() => []))
+            .map((clip) => ({ screenId: clip.screenId, sourceNodeId: clip.nodeId, title: clip.title, note: clip.note, prototypeUrl: clip.prototypeUrl, videoUrl: clip.videoUrl }))
+        : [];
       return textResult({
         from: from ? { id: from.id, versionLabel: from.versionLabel } : null,
         to: { id: to.id, versionLabel: to.versionLabel },
         counts,
-        tasks: tasks.slice(offset, offset + limit),
+        tasks: pageTasks,
+        ...(motion.length ? { motion, motionNote: "Screen recordings and prototype links showing how these screens move; video URLs work for one hour. Match the timing and transitions they show." } : {}),
         page: { offset, limit, total: tasks.length, hasMore: offset + limit < tasks.length, nextOffset: offset + limit < tasks.length ? offset + limit : null },
         howTo: "Work through tasks in order. For each: open the linked code (or find it), apply the css, check with check_implementation, then report_progress with taskId. Use get_element_image for icons and images.",
       });

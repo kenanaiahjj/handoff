@@ -1076,3 +1076,8 @@ test("handoffs and the naming handbook are attachable resources, and prompts cov
   const prompts = (await callRpc("prompts/list", {})).body.result.prompts.map((prompt) => prompt.name);
   for (const name of ["implement_handoff", "review_changes", "write_changelog", "rename_layers"]) assert.ok(prompts.includes(name), name);
 });
+
+test("list_motion_clips answers with no clips before motion clips are set up", async () => {
+  const result = parseToolText((await callTool("list_motion_clips", { projectId: projectA, handoffId: handoffA, versionId: versionA })).body);
+  assert.deepEqual(result.clips, []);
+});
