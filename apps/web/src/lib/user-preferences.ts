@@ -14,6 +14,13 @@ export type MeasureUnit = (typeof measureUnits)[number];
 export const slackPreferences = ["all", "mentions", "off"] as const;
 export type SlackPreference = (typeof slackPreferences)[number];
 
+/** How the Slack choice reads wherever it's offered (Preferences, the notifications menu). */
+export const slackOptions: Array<{ value: SlackPreference; label: string; detail: string }> = [
+  { value: "all", label: "All updates", detail: "New versions and mentions" },
+  { value: "mentions", label: "Mentions only", detail: "When someone @mentions you" },
+  { value: "off", label: "Off", detail: "No notifications" },
+];
+
 export const remBaseRange = { min: 8, max: 32 } as const;
 
 export type UserPreferences = {

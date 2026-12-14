@@ -8,6 +8,7 @@ import { canSeeWholeWorkspace, filterProjectsForViewer } from "@/src/server/serv
 import { WorkspaceShell } from "@/src/components/shell/WorkspaceShell";
 import { createWorkspaceNavigation } from "@/src/components/shell/workspace-navigation";
 import { ProfileForm } from "@/src/components/profile/ProfileForm";
+import { PreferencesForm } from "@/src/components/profile/PreferencesForm";
 import { inviteRoleLabel, isJobRole, memberRoleLabel, workspaceRoleDetails } from "@/src/lib/team-roles";
 
 export const instant = false;
@@ -52,6 +53,9 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
         <p className="mt-2 text-sm leading-6 text-foreground-muted">How you appear to your team on comments, mentions and the team list.</p>
         <section aria-label="Edit profile" className="workspace-pane mt-6 p-5 sm:p-7">
           <ProfileForm identity={{ roleLabel, roleSummary: roleDetail?.summary ?? null, jobLabel }} initial={profile} submitLabel="Save changes" />
+        </section>
+        <section aria-label="Preferences" className="workspace-pane mt-4 scroll-mt-20 p-5 sm:p-7" id="preferences">
+          <PreferencesForm />
         </section>
       </main>
     </WorkspaceShell>

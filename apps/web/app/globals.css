@@ -909,7 +909,8 @@ dialog::backdrop {
     color: var(--foreground);
   }
 
-  .dial-segmented > button[aria-pressed="true"] {
+  .dial-segmented > button[aria-pressed="true"],
+  .dial-segmented > button[aria-checked="true"] {
     background: var(--surface-strong);
     color: var(--foreground);
   }
