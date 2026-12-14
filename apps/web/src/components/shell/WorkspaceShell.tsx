@@ -138,7 +138,8 @@ function NavigationSections({ sections }: { sections: WorkspaceNavSection[] }) {
 
 /** The account's preferences, handed to the browser so a new browser picks them up at once. */
 async function AccountPreferences({ email }: { email: string }) {
-  const row = (await getDatabase().prepare(`SELECT id FROM "user" WHERE email = ?`).get(email)) as { id: string } | undefined;
+  // If this fails the page still renders; the browser then fetches them itself.
+  const row = (await getDatabase().prepare(`SELECT id FROM "user" WHERE email = ?`).get(email).catch(() => undefined)) as { id: string } | undefined;
   const account = row ? await getPreferences(row.id).catch(() => null) : null;
   return <PreferencesSync account={account} />;
 }
