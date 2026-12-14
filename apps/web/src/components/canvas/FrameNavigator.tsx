@@ -5,7 +5,7 @@ import type { SnapshotNode } from "@asbir/snapshot-contract";
 import { filterChangedFrames } from "./changed-frame-filter";
 import { comparisonFrameStatusLabel, comparisonFrameStatusShortLabel } from "./compare-presentation";
 import type { CanvasNodeSummary } from "./canvas-node-summary";
-import type { CanvasSection } from "./canvas-sections";
+import { screenListTree, type CanvasSection, type ScreenListFolder, type ScreenListItem } from "./canvas-sections";
 import { assetDragType } from "./AssetBox";
 
 type CanvasFrameOption = {
@@ -128,61 +128,31 @@ export function FrameNavigator({
     const searchText = `${frame.name} ${frame.pageName ?? ""}`.toLowerCase();
     return searchText.includes(screenQuery.trim().toLowerCase());
   });
-  // Figma sections become folders. A screen in nested sections goes in the smallest one.
+  // Figma sections become folders, nested as in Figma. A screen sits in its innermost section.
   const sections = useMemo(() => frames.find((frame) => frame.kind === "overview")?.sections ?? [], [frames]);
-  const sectionOfScreen = useMemo(() => {
-    const result = new Map<string, CanvasSection>();
-    for (const section of sections) {
-      for (const frameId of section.frameIds) {
-        const current = result.get(frameId);
-        if (!current || section.width * section.height < current.width * current.height) result.set(frameId, section);
-      }
-    }
-    return result;
-  }, [sections]);
-  // Folders in the order their first screen appears, then screens outside any section.
-  const groups = (() => {
-    const ordered: Array<{ section: CanvasSection | null; frames: CanvasFrameOption[] }> = [];
-    const byId = new Map<string, { section: CanvasSection | null; frames: CanvasFrameOption[] }>();
-    const loose: CanvasFrameOption[] = [];
-    for (const frame of visibleFrames) {
-      const section = sectionOfScreen.get(frame.id);
-      if (!section) {
-        loose.push(frame);
-        continue;
-      }
-      let group = byId.get(section.id);
-      if (!group) {
-        group = { section, frames: [] };
-        byId.set(section.id, group);
-        ordered.push(group);
-      }
-      group.frames.push(frame);
-    }
-    if (loose.length) ordered.push({ section: null, frames: loose });
-    return ordered;
-  })();
-  const hasFolders = groups.some((group) => group.section);
+  const tree = screenListTree(sections, visibleFrames);
+  const hasFolders = tree.folders.size > 0;
   // Which folders are closed is remembered in this browser (shared across handoffs; ids are unique).
   const collapsedRaw = useSyncExternalStore(subscribeCollapsedSections, readCollapsedSectionsRaw, () => "[]");
   const collapsed = useMemo(() => parseCollapsedSections(collapsedRaw), [collapsedRaw]);
   function toggleSection(sectionId: string, all: boolean) {
     const closing = !collapsed.has(sectionId);
     const next = new Set(collapsed);
-    for (const id of all ? groups.flatMap((group) => group.section ? [group.section.id] : []) : [sectionId]) {
+    for (const id of all ? [...tree.folders.keys()] : [sectionId]) {
       if (closing) next.add(id);
       else next.delete(id);
     }
     writeCollapsedSections(next);
   }
-  // Opening a screen elsewhere (canvas, search, [ and ]) opens its folder so the row can be shown.
-  const activeSectionId = activeFrameId ? sectionOfScreen.get(activeFrameId)?.id : undefined;
-  const [revealedSectionId, setRevealedSectionId] = useState(activeSectionId);
-  if (revealedSectionId !== activeSectionId) {
-    setRevealedSectionId(activeSectionId);
-    if (activeSectionId && collapsed.has(activeSectionId)) {
+  // Opening a screen elsewhere (canvas, search, [ and ]) opens its folders so the row can be shown.
+  const activeFolderIds = activeFrameId ? tree.foldersOfScreen(activeFrameId) : [];
+  const activeFolderKey = activeFolderIds.join("\n");
+  const [revealedFolderKey, setRevealedFolderKey] = useState(activeFolderKey);
+  if (revealedFolderKey !== activeFolderKey) {
+    setRevealedFolderKey(activeFolderKey);
+    if (activeFolderIds.some((id) => collapsed.has(id))) {
       const next = new Set(collapsed);
-      next.delete(activeSectionId);
+      for (const id of activeFolderIds) next.delete(id);
       // After this render: the write notifies every subscriber, this list included.
       queueMicrotask(() => writeCollapsedSections(next));
     }
@@ -276,6 +246,46 @@ export function FrameNavigator({
     );
   }
 
+  function renderListItem(item: ScreenListItem<CanvasFrameOption>) {
+    return item.kind === "screen" ? renderScreen(item.frame) : renderFolder(item.folder);
+  }
+
+  function renderFolder(folder: ScreenListFolder<CanvasFrameOption>) {
+    const id = folder.section.id;
+    const open = filtering || !collapsed.has(id);
+    const pickedInGroup = folder.frames.filter((frame) => picked.has(frame.id)).length;
+    const changedInGroup = comparisonSummary ? folder.frames.filter((frame) => comparisonFrameStatusShortLabel(frameStatuses[frame.id])).length : 0;
+    return (
+      <li className="mt-1 first:mt-0" key={"section:" + id}>
+        <button
+          aria-expanded={open}
+          className="group/folder flex h-8 w-full items-center gap-1.5 rounded-control px-1.5 text-left text-[12.5px] font-medium text-foreground transition-colors hover:bg-surface-inset"
+          onClick={(event) => toggleSection(id, event.altKey)}
+          onContextMenu={onSectionContextMenu && !selecting ? (event) => {
+            event.preventDefault();
+            onSectionContextMenu(id, { x: event.clientX, y: event.clientY });
+          } : undefined}
+          title={`${folder.section.name} · Option-click to open or close every section`}
+          type="button"
+        >
+          <svg aria-hidden="true" className={"size-3 shrink-0 text-foreground-subtle transition-transform duration-150 " + (open ? "rotate-90" : "")} fill="none" viewBox="0 0 16 16">
+            <path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
+          </svg>
+          <SectionIcon fill={folder.section.fill} open={open} />
+          <span className="min-w-0 flex-1 truncate">{folder.section.name}</span>
+          {pickedInGroup ? <span className="shrink-0 text-[10.5px] text-danger tabular-nums">{pickedInGroup}</span> : null}
+          {changedInGroup ? <span aria-label={`${changedInGroup} changed`} className="size-1.5 shrink-0 rounded-full bg-[#e3a13a]" title={`${changedInGroup} changed or new`} /> : null}
+          <span className="shrink-0 text-[10.5px] font-normal text-foreground-subtle tabular-nums">{folder.frames.length}</span>
+        </button>
+        {open ? (
+          <ul className="relative mt-0.5 space-y-0.5 pl-[18px] before:absolute before:inset-y-1 before:left-[13px] before:w-px before:bg-white/[0.06]">
+            {folder.items.map(renderListItem)}
+          </ul>
+        ) : null}
+      </li>
+    );
+  }
+
   return (
     <nav aria-label="Snapshot screens" className="flex h-full min-h-0 min-w-0 flex-col border-r border-border bg-surface text-foreground-muted">
       <div className="shrink-0 space-y-3 p-3">
@@ -348,46 +358,17 @@ export function FrameNavigator({
       )}
 
       <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" ref={listRef}>
-        {groups.map((group) => {
-          if (!hasFolders) return group.frames.map(renderScreen);
-          const id = group.section?.id ?? "";
-          const open = filtering || !group.section || !collapsed.has(id);
-          const pickedInGroup = group.frames.filter((frame) => picked.has(frame.id)).length;
-          const changedInGroup = comparisonSummary ? group.frames.filter((frame) => comparisonFrameStatusShortLabel(frameStatuses[frame.id])).length : 0;
-          return (
-            <li className="mt-1 first:mt-0" key={id || "outside"}>
-              {group.section ? (
-                <button
-                  aria-expanded={open}
-                  className="group/folder flex h-8 w-full items-center gap-1.5 rounded-control px-1.5 text-left text-[12.5px] font-medium text-foreground transition-colors hover:bg-surface-inset"
-                  onClick={(event) => toggleSection(id, event.altKey)}
-                  onContextMenu={onSectionContextMenu && !selecting ? (event) => {
-                    event.preventDefault();
-                    onSectionContextMenu(id, { x: event.clientX, y: event.clientY });
-                  } : undefined}
-                  title={`${group.section.name} · Option-click to open or close every section`}
-                  type="button"
-                >
-                  <svg aria-hidden="true" className={"size-3 shrink-0 text-foreground-subtle transition-transform duration-150 " + (open ? "rotate-90" : "")} fill="none" viewBox="0 0 16 16">
-                    <path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
-                  </svg>
-                  <SectionIcon fill={group.section.fill} open={open} />
-                  <span className="min-w-0 flex-1 truncate">{group.section.name}</span>
-                  {pickedInGroup ? <span className="shrink-0 text-[10.5px] text-danger tabular-nums">{pickedInGroup}</span> : null}
-                  {changedInGroup ? <span aria-label={`${changedInGroup} changed`} className="size-1.5 shrink-0 rounded-full bg-[#e3a13a]" title={`${changedInGroup} changed or new`} /> : null}
-                  <span className="shrink-0 text-[10.5px] font-normal text-foreground-subtle tabular-nums">{group.frames.length}</span>
-                </button>
-              ) : (
+        {hasFolders ? (
+          <>
+            {tree.items.map(renderListItem)}
+            {tree.loose.length ? (
+              <li className="mt-1 first:mt-0" key="outside">
                 <p className="flex h-8 items-center px-2 text-[11px] font-medium text-foreground-subtle">{outsideLabel}</p>
-              )}
-              {open ? (
-                <ul className={group.section ? "relative mt-0.5 space-y-0.5 pl-[18px] before:absolute before:inset-y-1 before:left-[13px] before:w-px before:bg-white/[0.06]" : "space-y-0.5"}>
-                  {group.frames.map(renderScreen)}
-                </ul>
-              ) : null}
-            </li>
-          );
-        })}
+                <ul className="space-y-0.5">{tree.loose.map(renderScreen)}</ul>
+              </li>
+            ) : null}
+          </>
+        ) : visibleFrames.map(renderScreen)}
         {!visibleFrames.length ? <li className="px-2 py-3 text-xs text-foreground-subtle">{changedOnly ? "No changed screens match this view." : "No screens match this filter."}</li> : null}
       </ul>
 
