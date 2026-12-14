@@ -18,7 +18,7 @@ async function fetchImage(screen: CanvasFrameOption) {
  * Floats above the canvas toolbar while screens are picked with the Select tool: export them all at
  * once (their captured images, zipped) or copy a link to each for a ticket.
  */
-export function ScreenSelectionBar({ screens, allScreens, zipName, onClear, canExport = true, canCopyImage = true }: {
+export function ScreenSelectionBar({ screens, allScreens, zipName, onClear, canExport = true, canCopyImage = true, onAddMotion }: {
   /** The selected screens, in page order. */
   screens: CanvasFrameOption[];
   allScreens: CanvasFrameOption[];
@@ -27,6 +27,8 @@ export function ScreenSelectionBar({ screens, allScreens, zipName, onClear, canE
   /** Roles can lose these in Settings → Features by role. */
   canExport?: boolean;
   canCopyImage?: boolean;
+  /** With one screen picked: attach a recording or prototype link to it (designers and owners, latest version). */
+  onAddMotion?: () => void;
 }) {
   const [exporting, setExporting] = useState(false);
   const box = useAssetBox();
@@ -78,6 +80,9 @@ export function ScreenSelectionBar({ screens, allScreens, zipName, onClear, canE
       <button className="canvas-tool" onClick={copyLinks} title="Copy a link to each selected screen" type="button">
         Copy links
       </button>
+      {onAddMotion && count === 1 ? <button className="canvas-tool" onClick={onAddMotion} title="Attach a screen recording or prototype link to this screen" type="button">
+        Add motion
+      </button> : null}
       <button aria-label="Clear selection" className="canvas-tool canvas-tool-icon" onClick={onClear} title="Clear selection (Esc)" type="button">
         <svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" /></svg>
       </button>

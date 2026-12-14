@@ -2657,6 +2657,94 @@ html[data-splash="seen"] .app-splash {
   @keyframes flow-pop { from { opacity: 0; transform: translateX(-50%) translateY(-4px) scale(0.97); } }
 }
 
+/* ── Motion clips ─────────────────────────────────────────────────────── */
+.motion-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 9999px;
+  background: rgb(23 23 23 / 0.88);
+  padding: 2px 8px 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  color: #f2f2f2;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.35);
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.motion-badge:hover, .motion-badge[data-active] { border-color: rgb(255 255 255 / 0.45); background: #2a2a2a; }
+.motion-badge:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.motion-node-outline { outline: 1.5px solid rgb(255 255 255 / 0.55); }
+.motion-panel {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 35;
+  display: flex;
+  max-height: calc(100% - 88px);
+  width: min(360px, calc(100% - 24px));
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel, 14px);
+  background: var(--surface);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+  outline: none;
+}
+@media (max-width: 639px) {
+  .motion-panel { top: auto; right: 8px; left: 8px; bottom: 8px; width: auto; max-height: 72%; }
+}
+.motion-stage {
+  display: grid;
+  place-items: center;
+  max-height: 360px;
+  min-height: 120px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #000;
+}
+.motion-video { display: block; max-height: 360px; max-width: 100%; object-fit: contain; }
+.motion-scrub { width: 100%; accent-color: #dedede; }
+.motion-control {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--foreground-muted);
+}
+.motion-control:hover { background: var(--surface-raised); color: var(--foreground); }
+.motion-control[aria-pressed="true"] { background: var(--surface-strong); color: var(--foreground); }
+.motion-control:focus-visible, .motion-scrub:focus-visible, .motion-clip-row:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.motion-clip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  border-radius: 6px;
+  padding: 4px 8px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--foreground-muted);
+}
+.motion-clip-row:hover { background: var(--surface-raised); color: var(--foreground); }
+.motion-clip-row[aria-pressed="true"] { background: var(--surface-strong); color: var(--foreground); }
+.motion-drop {
+  border: 1px dashed rgb(255 255 255 / 0.16);
+  border-radius: 10px;
+  background: var(--surface-inset);
+  padding: 14px 12px;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.motion-drop-active { border-color: rgb(255 255 255 / 0.5); background: var(--surface-raised); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduce"]) .motion-panel { animation: motion-panel-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes motion-panel-in { from { opacity: 0; transform: translateX(8px); } }
+}
+
 /* ── Asset box (B) ────────────────────────────────────────────────────── */
 .asset-box {
   position: absolute;

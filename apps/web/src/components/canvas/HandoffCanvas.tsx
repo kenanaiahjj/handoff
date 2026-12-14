@@ -28,6 +28,7 @@ import { ScreenSelectionBar } from "./ScreenSelectionBar";
 import { useCanvasMeasure } from "./useCanvasMeasure";
 import { useCanvasGuides } from "./useCanvasGuides";
 import { useCanvasFlows } from "./useCanvasFlows";
+import { useMotionClips } from "./useMotionClips";
 import { AssetBoxDock, AssetBoxProvider, screenAsset, type AssetBoxApi } from "./AssetBox";
 import { CopyNotice, showCopyNotice } from "./CopyNotice";
 import { copyScreensImage, renderPageArea, screenRect } from "./screen-image";
@@ -619,6 +620,7 @@ export function HandoffCanvas({
     visible: flowsVisible,
     canEdit: metadata.canAnnotate,
   });
+  const motion = useMotionClips({ handoffBase, versionId: metadata.selectedVersionId, screens: canvasScreens, selectedFrameId, canEdit: metadata.canAnnotate });
   const assetBoxRef = useRef<AssetBoxApi | null>(null);
   const markup = useCanvasMarkup({
     handoffId,
@@ -695,9 +697,10 @@ export function HandoffCanvas({
   const { overlay: presenceOverlay } = presence;
   const { overlay: measureOverlay } = measure;
   const { overlay: flowsOverlay } = flows;
+  const { overlay: motionOverlay } = motion;
   const layerOverlay = useCallback((view: Parameters<typeof markupOverlay>[0]) => (
-    <>{flowsOverlay(view)}{markupOverlay(view)}{measureOverlay(view)}{eyedropperOverlay(view)}{presenceOverlay(view)}</>
-  ), [eyedropperOverlay, flowsOverlay, markupOverlay, measureOverlay, presenceOverlay]);
+    <>{flowsOverlay(view)}{motionOverlay(view)}{markupOverlay(view)}{measureOverlay(view)}{eyedropperOverlay(view)}{presenceOverlay(view)}</>
+  ), [eyedropperOverlay, flowsOverlay, markupOverlay, measureOverlay, motionOverlay, presenceOverlay]);
   const markupUndoRef = useRef(markup.undo);
   useEffect(() => {
     markupUndoRef.current = markup.undo;
@@ -1742,6 +1745,11 @@ export function HandoffCanvas({
       const point = screenMenu?.point ?? null;
       items.push({ label: several ? `Add ${group.length} screens to box` : "Add to asset box", icon: menuIcons.download, onSelect: () => assetBoxRef.current?.add(group.map(screenAsset), point) });
     }
+    if (!several && (motion.clipCountFor(frameId) || motion.canAdd)) {
+      items.push({ kind: "separator" });
+      if (motion.clipCountFor(frameId)) items.push({ label: `Play motion (${motion.clipCountFor(frameId)})`, icon: menuIcons.motion, onSelect: () => motion.play(frameId) });
+      if (motion.canAdd) items.push({ label: "Add motion", icon: menuIcons.motion, onSelect: () => motion.startAdd(frameId) });
+    }
     if (canCompare && features.versionCompare && !several && frameStatuses[frameId] === "changed") {
       items.push({ kind: "separator" }, { label: "Compare before and after", icon: menuIcons.compare, onSelect: () => compareFrame(frameId) });
     }
@@ -2492,6 +2500,7 @@ export function HandoffCanvas({
           </button>
         </div>
         <CopyNotice />
+        {motion.panel}
         {followedViewer ? (
           <>
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 border-2" style={{ borderColor: presenceColor(followedViewer.userId) }} />
@@ -2618,6 +2627,7 @@ export function HandoffCanvas({
             allScreens={screens}
             canCopyImage={features.copyImage}
             canExport={features.assetExport}
+            onAddMotion={motion.canAdd && selectedScreens.length === 1 ? () => motion.startAdd(selectedScreens[0].id) : undefined}
             onClear={() => setScreenSelection(new Set())}
             screens={selectedScreens}
             zipName={metadata.handoffName + " screens"}
@@ -2814,6 +2824,14 @@ export function HandoffCanvas({
             onRemoveScreen={canRemoveScreens && selectedFrame?.kind === "frame" ? () => toggleRemoval(selectedFrame.id) : undefined}
             screenMarkedForRemoval={Boolean(selectedFrame && removalPicked.has(selectedFrame.id))}
             removingScreen={removingScreen}
+            motion={(() => {
+              const screenId = selectedFrame?.kind === "frame" ? selectedFrame.id : null;
+              if (!screenId) return null;
+              const nodeId = detailedSelectedNode?.sourceNodeId ?? null;
+              const count = nodeId ? motion.clipsForNode(nodeId).length : motion.clipCountFor(screenId);
+              const firstForNode = nodeId ? motion.clipsForNode(nodeId)[0]?.id ?? null : null;
+              return { count, onPlay: () => motion.play(screenId, firstForNode), onAdd: motion.canAdd ? () => motion.startAdd(screenId, nodeId) : undefined };
+            })()}
           />
           ) : null}
         </aside>

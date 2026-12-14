@@ -52,7 +52,18 @@ type ElementInspectorProps = {
   earlierVersionLabel?: string | null;
   /** Starts a comment on the element with this text filled in. */
   onCommentWithDraft?: (draft: string) => void;
+  /** Motion clips on the selected element (or, with none selected, the screen): play them, or add one. */
+  motion?: { count: number; onPlay: () => void; onAdd?: () => void } | null;
 };
+
+function MotionActions({ motion, className }: { motion: NonNullable<ElementInspectorProps["motion"]>; className: string }) {
+  return (
+    <>
+      {motion.count ? <button className={className} onClick={motion.onPlay} title="Play the recordings and prototype links here" type="button">Motion ({motion.count})</button> : null}
+      {motion.onAdd ? <button className={className} onClick={motion.onAdd} title="Attach a screen recording or prototype link" type="button">Add motion</button> : null}
+    </>
+  );
+}
 
 /** "Width: 343px → 320px" lines for a change comment. */
 function changeDraft(changes: SnapshotDiffChange[], earlierVersionLabel: string | null | undefined) {
@@ -328,6 +339,7 @@ export function ElementInspector({
   nodeChanges = [],
   earlierVersionLabel = null,
   onCommentWithDraft,
+  motion = null,
 }: ElementInspectorProps) {
   const [linkCopied, setLinkCopied] = useState(false);
   const [textCopied, setTextCopied] = useState(false);
@@ -496,6 +508,7 @@ export function ElementInspector({
               <button className="inspector-action" onClick={copyLink} title="A link that opens this screen with this element selected" type="button">{linkCopied ? "Copied" : "Copy link"}</button>
               {canComment ? <button className="inspector-action" onClick={onAddComment} type="button">Comment</button> : null}
               {canCompare ? <button className="inspector-action" onClick={onCompare} type="button">Compare</button> : null}
+              {motion ? <MotionActions className="inspector-action" motion={motion} /> : null}
             </div>
           </div>
 
@@ -789,6 +802,7 @@ export function ElementInspector({
                   {screenMarkedForRemoval ? "Keep screen" : "Remove screen"}
                 </button>
               ) : null}
+              {motion ? <MotionActions className="dial-button min-h-8 px-2.5 text-[12px]" motion={motion} /> : null}
             </span>
           </div>
           {canInspect ? <p className="mt-2 text-[12px] leading-5 text-foreground-subtle"><span className="touch-hidden">{inspecting ? "Click an element on this screen to inspect it." : "Press I (Inspect), then click an element on this screen."}</span><span className="touch-only">{inspecting ? "Tap an element on this screen to inspect it." : "Tap the arrow tool, then tap an element on this screen."}</span></p> : null}

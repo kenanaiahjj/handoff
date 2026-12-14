@@ -154,5 +154,6 @@ export const menuIcons = {
   compare: <svg className="size-4" viewBox="0 0 16 16" {...stroke}><rect height="10" rx="1.5" width="5" x="2" y="3" /><rect height="10" rx="1.5" width="5" x="9" y="3" /></svg>,
   select: <svg className="size-4" viewBox="0 0 16 16" {...stroke}><rect height="11" rx="1.5" strokeDasharray="2 2" width="11" x="2.5" y="2.5" /><path d="m6.5 6.5 4.5 1.75-2 .75-.75 2Z" /></svg>,
   remove: <svg className="size-4" viewBox="0 0 16 16" {...stroke}><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.1a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8.1" /></svg>,
+  motion: <svg className="size-4" viewBox="0 0 16 16" {...stroke}><rect height="11" rx="2" width="12" x="2" y="2.5" /><path d="m6.75 5.75 3.5 2.25-3.5 2.25Z" /></svg>,
   restore: <svg className="size-4" viewBox="0 0 16 16" {...stroke}><path d="M3 7.5a5 5 0 1 1 1.4 3.5M3 4v3.5h3.5" /></svg>,
 };
