@@ -2,10 +2,13 @@ import { z } from "zod";
 import { CaptureSessionInputError, startCaptureSessionFor } from "@/src/server/services/figma-plugin";
 import { managerRoles, requireWorkspaceRole, WorkspaceAccessError } from "@/src/server/workspace-access";
 
+// Ids are checked against the database; the local sample uses readable ids, not UUIDs.
+const id = z.string().trim().min(1).max(100);
+
 const sessionSchema = z.object({
-  workspaceId: z.string().uuid(),
-  projectId: z.string().uuid(),
-  handoffId: z.string().uuid().nullable().optional(),
+  workspaceId: id,
+  projectId: id,
+  handoffId: id.nullable().optional(),
   handoffName: z.string().trim().min(1).max(100).nullable().optional(),
   versionLabel: z.string().trim().min(1).max(80),
   releaseNote: z.string().trim().max(4000).nullable().optional(),

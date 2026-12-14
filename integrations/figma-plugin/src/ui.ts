@@ -1007,7 +1007,8 @@ function uploadSessionKey(snapshotAsset: SnapshotUploadAsset, assets: RenderUplo
 /** Unique icon exports against the limit; copies of an icon reuse one export and don't count. */
 function iconExportSummary(report: LayerAssetReport) {
   const exportCount = Math.max(0, report.candidateCount - report.repeatCount);
-  const nearLimit = exportCount >= report.limit * 0.9;
+  // No limit means icon exports are off: nothing to be close to.
+  const nearLimit = report.limit > 0 && exportCount > 0 && exportCount >= report.limit * 0.9;
   const text = `${exportCount.toLocaleString()} of ${report.limit.toLocaleString()}${report.repeatCount ? ` · ${report.repeatCount.toLocaleString()} repeats reused` : ""}`;
   return { exportCount, nearLimit, text };
 }
