@@ -91,6 +91,30 @@ export async function requireProjectMember(request: Request, workspaceId: string
   return access;
 }
 
+/** A trusted, one-time transfer flow may verify a user after its browser approval. */
+export async function requireProjectManagerForUser(userId: string, workspaceId: string, projectId: string) {
+  const database = getDatabase();
+  const membership = (await database
+    .prepare(
+      `SELECT workspace_membership.role, COALESCE("user".email, '') AS email
+       FROM workspace_membership JOIN "user" ON "user".id = workspace_membership.user_id
+       WHERE workspace_membership.workspace_id = ? AND workspace_membership.user_id = ?`,
+    )
+    .get(workspaceId, userId)) as { role: WorkspaceRole; email: string } | undefined;
+
+  if (!membership) throw new WorkspaceAccessError("Workspace not found.", 404);
+  if (!isWorkspaceRoleAllowed(membership.role, managerRoles)) {
+    throw new WorkspaceAccessError("Only owners and designers can do this.", 403);
+  }
+
+  const project = await database
+    .prepare("SELECT 1 FROM project WHERE id = ? AND workspace_id = ?")
+    .get(projectId, workspaceId);
+  if (!project) throw new WorkspaceAccessError("Project not found.", 404);
+
+  return { userId, workspaceId, role: membership.role, email: membership.email };
+}
+
 export async function getSessionForRequest(request: Request) {
   return (await getSessionForHeaders(request.headers));
 }
