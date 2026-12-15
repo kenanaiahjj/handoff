@@ -106,7 +106,7 @@ export function CanvasLoadingSkeleton({ settled = false }: { settled?: boolean }
           <div className="canvas-loader-center relative flex flex-col items-center">
             <div className="canvas-loader-mark">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img alt="" height={32} src="/icons/asbir-handoff-v5-192.png" width={32} />
+              <img alt="" height={32} src="/icons/asbir-handoff-v6-192.png" width={32} />
             </div>
             <span className="canvas-loader-bar mt-5">
               <span className="canvas-loader-bar-fill" />

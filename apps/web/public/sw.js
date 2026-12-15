@@ -84,8 +84,8 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(message.title, {
       body: message.body,
       tag: message.tag,
-      icon: "/icons/asbir-handoff-v5-192.png",
-      badge: "/icons/asbir-handoff-v5-192.png",
+      icon: "/icons/asbir-handoff-v6-192.png",
+      badge: "/icons/asbir-handoff-v6-192.png",
       data: { url: message.url },
     }),
   );
