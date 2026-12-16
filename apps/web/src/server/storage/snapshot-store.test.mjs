@@ -253,3 +253,23 @@ test("the design fingerprint ignores font availability, export details and the s
   assert.equal(frameDesignHash(recaptured), frameDesignHash(frame));
   assert.notEqual(frameDesignHash(moved), frameDesignHash(frame));
 });
+
+test("a version's source tool can be read after its capture is moved out of snapshot_json", async () => {
+  const { readSnapshotSourceMetadata } = await import("./snapshot-store.ts");
+  const { fixture, database } = await createDatabase();
+  try {
+    const uix = JSON.stringify({ schemaVersion: 1, frames, contentHash: "a".repeat(64), sourceMetadata: { sourceTool: "uix" } });
+    await insertVersion(database, "v1", uix);
+    await insertVersion(database, "plain");
+    assert.equal((await readSnapshotSourceMetadata(database, "v1", "ws"))?.sourceTool, "uix");
+
+    await compressStoredSnapshots(database);
+    const cleared = await database.prepare("SELECT snapshot_json FROM handoff_version WHERE id = 'v1'").get();
+    assert.equal(cleared.snapshot_json, "{}");
+    assert.equal((await readSnapshotSourceMetadata(database, "v1", "ws"))?.sourceTool, "uix");
+    assert.equal(await readSnapshotSourceMetadata(database, "plain", "ws"), null);
+    assert.equal(await readSnapshotSourceMetadata(database, "missing", "ws"), null);
+  } finally {
+    await fixture.close();
+  }
+});

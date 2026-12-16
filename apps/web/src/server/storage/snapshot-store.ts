@@ -366,6 +366,32 @@ export async function readSnapshotJson(database: PostgresDatabase, versionId: st
   return row.compressed && row.encoding ? decompressSnapshot(row.encoding, row.compressed) : row.snapshotJson;
 }
 
+/**
+ * A version's `sourceMetadata` (which tool sent it), wherever the capture is stored: split into
+ * screens, compressed, or still inline. Reads only the metadata of a split capture, not its screens.
+ */
+export async function readSnapshotSourceMetadata(database: PostgresDatabase, versionId: string, workspaceId: string) {
+  const pick = (json: string | null | undefined): Record<string, unknown> | null => {
+    if (!json) return null;
+    try {
+      const value = JSON.parse(json) as { sourceMetadata?: unknown };
+      return value && typeof value.sourceMetadata === "object" && value.sourceMetadata !== null
+        ? (value.sourceMetadata as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  };
+  if (await hasScreenCopyTables(database)) {
+    const manifest = (await database
+      .prepare("SELECT metadata_json AS metadataJson FROM handoff_snapshot_manifest WHERE version_id = ? AND workspace_id = ?")
+      .get(versionId, workspaceId)) as { metadataJson: string } | undefined;
+    const fromManifest = pick(manifest?.metadataJson);
+    if (fromManifest) return fromManifest;
+  }
+  return pick(await readSnapshotJson(database, versionId, workspaceId));
+}
+
 const screenCopyTablesPresent = new WeakMap<object, boolean>();
 
 /**

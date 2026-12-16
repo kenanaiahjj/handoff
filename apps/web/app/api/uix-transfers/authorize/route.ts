@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createPackageImportHandlers } from "@/app/api/uploads/packages/package-import";
 import { getDatabase } from "@/src/server/db";
+import { readSnapshotSourceMetadata } from "@/src/server/storage/snapshot-store";
 import { getSessionForHeaders } from "@/src/server/auth-session";
 import { requireProjectMember } from "@/src/server/workspace-access";
 import { getUixTransfer } from "@/src/server/services/uix-transfers";
@@ -64,15 +65,17 @@ export async function POST(request: Request) {
     if (input.handoffId) {
       const handoff = (await database.prepare(
         `SELECT handoff.name,
-          (SELECT handoff_version.snapshot_json FROM handoff_version
+          (SELECT handoff_version.id FROM handoff_version
            WHERE handoff_version.handoff_id = handoff.id AND handoff_version.workspace_id = handoff.workspace_id
-           ORDER BY handoff_version.created_at DESC, handoff_version.id DESC LIMIT 1) AS "latestSnapshot"
+           ORDER BY handoff_version.created_at DESC, handoff_version.id DESC LIMIT 1) AS "latestVersionId"
          FROM handoff WHERE handoff.id = ? AND handoff.workspace_id = ? AND handoff.project_id = ? AND handoff.archived_at IS NULL`,
-      ).get(input.handoffId, input.workspaceId, input.projectId)) as { name: string; latestSnapshot: string | null } | undefined;
+      ).get(input.handoffId, input.workspaceId, input.projectId)) as { name: string; latestVersionId: string | null } | undefined;
       if (!handoff) throw Object.assign(new Error("Handoff not found."), { status: 404 });
-      let sourceTool = "";
-      try { sourceTool = JSON.parse(handoff.latestSnapshot || "{}").sourceMetadata?.sourceTool || ""; } catch {}
-      if (sourceTool !== "uix") {
+      // Read through the snapshot store: saved captures are moved out of snapshot_json, which is then '{}'.
+      const sourceMetadata = handoff.latestVersionId
+        ? await readSnapshotSourceMetadata(database, handoff.latestVersionId, input.workspaceId)
+        : null;
+      if (sourceMetadata?.sourceTool !== "uix") {
         throw Object.assign(new Error("UIX can continue only a Handoff previously created from UIX."), { status: 400 });
       }
       actualHandoffName = handoff.name;
