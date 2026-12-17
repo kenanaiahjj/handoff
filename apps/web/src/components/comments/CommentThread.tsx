@@ -406,6 +406,12 @@ function ResolveButton({ resolved, onToggle }: { resolved: boolean; onToggle: ()
   );
 }
 
+/** "v2.0.5 Schedules - edits - final" → "v2.0.5"; "v3 · Login" → "v3"; anything else stays whole. */
+export function carriedVersionShort(label: string) {
+  const number = label.trim().match(/^v?(\d+(?:\.\d+)*)\b/i);
+  return number ? `v${number[1]}` : label.split(" · ")[0].trim();
+}
+
 function ThreadCard({
   comment,
   replies,
@@ -455,8 +461,10 @@ function ThreadCard({
             </button>
           )}
           {comment.carriedFromVersionLabel ? (
-            <span className="shrink-0 rounded-full border border-white/[0.08] px-1.5 leading-4" title="Left on an earlier version and still open when this one was made">
-              from v{comment.carriedFromVersionLabel.split(" · ")[0].replace(/^v/i, "")}
+            // Version labels are free text ("v2.0.5 Schedules - edits - final"): show just the number
+            // when there is one, and let the tag shrink so it never pushes Resolve off the card.
+            <span className="min-w-0 max-w-[50%] shrink truncate rounded-full border border-white/[0.08] px-1.5 leading-4" title={`From ${comment.carriedFromVersionLabel}: left on an earlier version and still open when this one was made`}>
+              from {carriedVersionShort(comment.carriedFromVersionLabel)}
             </span>
           ) : null}
           {canResolve ? <span className="ml-auto shrink-0 pl-2"><ResolveButton onToggle={onResolve} resolved={Boolean(comment.resolvedAt)} /></span> : null}
