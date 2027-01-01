@@ -15,6 +15,12 @@ export type ChangelogRelease = {
 
 export const changelog: ChangelogRelease[] = [
   {
+    id: "2027-01-01",
+    new: [
+      "No Figma file? Claude or Codex can put every screen of a web app on a canvas straight from its code, and add a version when you ask for an update. Owners and designers connect them under Integrations.",
+    ],
+  },
+  {
     id: "2026-11-20",
     new: [
       "Attach images to comments and replies: pick a file, paste one, or drag it in. Tap an image to see it full size.",

@@ -1033,12 +1033,17 @@ test("the AI client's tools follow its person's workspace role, for tokens too",
   await database.prepare(`INSERT INTO "user" (id, name, email) VALUES ('role-person', 'Role Person', 'role@example.com') ON CONFLICT DO NOTHING`).run();
   const full = await createWorkspaceMcpToken({
     workspaceId: workspaceA, createdBy: "role-person", name: "role fixture",
-    scopes: ["handoffs:read", "comments:write", "changelog:write", "tasks:write", "implementation:write"], expiresInDays: 1,
+    scopes: ["handoffs:read", "comments:write", "changelog:write", "tasks:write", "implementation:write", "handoffs:write"], expiresInDays: 1,
   });
   const toolNames = async () => (await callRpc("tools/list", {}, { token: full.token })).body.result.tools.map((tool) => tool.name);
   try {
-    await memberRole("role-person", "developer");
+    await memberRole("role-person", "designer");
     let names = await toolNames();
+    for (const name of ["start_screen_upload", "finish_screen_upload"]) assert.ok(names.includes(name), `designers get ${name}`);
+
+    await memberRole("role-person", "developer");
+    names = await toolNames();
+    for (const name of ["start_screen_upload", "finish_screen_upload"]) assert.ok(!names.includes(name), `developers don't get ${name}`);
     for (const name of ["link_implementation", "report_progress", "create_comment", "link_task"]) assert.ok(names.includes(name), `developers get ${name}`);
 
     await memberRole("role-person", "reviewer");

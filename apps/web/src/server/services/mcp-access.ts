@@ -36,14 +36,19 @@ export function scopedLoaders(allowedHandoffIds: Set<string> | null) {
 }
 
 const builderRoles = new Set(["owner", "designer", "developer"]);
+const publisherRoles = new Set(["owner", "designer"]);
 
 /**
  * What an AI client may do for someone with this workspace role: the same as that person in the
  * app. Anyone who can open a handoff can comment, draft changelogs and link tasks there;
  * recording which code builds a design and reporting build progress is for owners, designers and
- * developers. Applied to sign-ins and tokens alike, so a token loses scopes when its creator's
+ * developers, and publishing screens is for owners and designers. Applied to sign-ins and tokens alike, so a token loses scopes when its creator's
  * role changes.
  */
 export function scopesForRole<T extends string>(role: string, requested: readonly T[]): T[] {
-  return requested.filter((scope) => scope !== "implementation:write" || builderRoles.has(role));
+  return requested.filter((scope) => {
+    if (scope === "implementation:write") return builderRoles.has(role);
+    if (scope === "handoffs:write") return publisherRoles.has(role);
+    return true;
+  });
 }

@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { getDatabase } from "../db";
 import { isMissingSchema, lastUsedThrottleMs } from "./mcp-clients";
 
-export const mcpScopes = ["handoffs:read", "comments:write", "changelog:write", "tasks:write", "implementation:write"] as const;
+export const mcpScopes = ["handoffs:read", "comments:write", "changelog:write", "tasks:write", "implementation:write", "handoffs:write"] as const;
 export type McpScope = (typeof mcpScopes)[number];
 
 function hashToken(token: string) {

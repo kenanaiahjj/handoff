@@ -11,7 +11,7 @@ import {
 import { useConfirm } from "@/src/components/ConfirmDialog";
 import { formatLastUsed } from "./McpClientList";
 
-type McpScope = "handoffs:read" | "comments:write" | "changelog:write" | "tasks:write" | "implementation:write";
+type McpScope = "handoffs:read" | "comments:write" | "changelog:write" | "tasks:write" | "implementation:write" | "handoffs:write";
 type TokenRecord = {
   id: string;
   name: string;
@@ -31,6 +31,7 @@ const scopeLabels: Record<McpScope, string> = {
   "changelog:write": "Draft, review, approve and publish AI changelogs",
   "tasks:write": "Link tasks created through your AI client’s other MCP tools",
   "implementation:write": "Record which code builds a design component and report build progress",
+  "handoffs:write": "Create handoffs and add versions from a codebase (owners and designers)",
 };
 
 type ClientKind = "codex" | "claude" | "gemini" | "other";
