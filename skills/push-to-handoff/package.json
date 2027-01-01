@@ -1,0 +1,8 @@
+{
+  "name": "push-to-handoff",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Renders a web app's screens and packages them for Asbir Handoff.",
+  "dependencies": { "playwright": "1.64.0" }
+}

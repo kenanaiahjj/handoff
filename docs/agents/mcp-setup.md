@@ -47,11 +47,11 @@ A sign-in connects to your oldest workspace membership. If you are in more than 
 
 An agent acts as you: it sees the handoffs you can see in the app and can do what you can do there.
 
-| Your workspace role | Read handoffs | Comment | Draft changelogs | Link tasks | Link code and report build progress |
-| --- | --- | --- | --- | --- | --- |
-| Owner, Product designer | All | Yes | Yes | Yes | Yes |
-| Developer | Shared with you | Yes | Yes | Yes | Yes |
-| Reviewer, QA | Shared with you | Yes | Yes | Yes | No |
+| Your workspace role | Read handoffs | Comment | Draft changelogs | Link tasks | Link code and report build progress | Add screens from a codebase |
+| --- | --- | --- | --- | --- | --- | --- |
+| Owner, Product designer | All | Yes | Yes | Yes | Yes | Yes |
+| Developer | Shared with you | Yes | Yes | Yes | Yes | No |
+| Reviewer, QA | Shared with you | Yes | Yes | Yes | No | No |
 
 Every read tool is marked read-only (`readOnlyHint`), so clients that support it can run reads without asking. Write tools are marked as writes, and `link_implementation` is marked as one that can overwrite a link.
 
@@ -91,6 +91,31 @@ You can use the AI model already connected to your MCP client. This does not nee
 
 Handoff rejects evidence IDs that do not belong to the selected version pair. The `draft_changelog` tool generates a draft with the server's own OpenAI key when one is configured.
 
+## Add screens from a codebase
+
+For a web app with no Figma file, your AI tool can render every screen from the code and put them on one canvas in Handoff. When you ask it to update, it adds a version that shows what changed. It works with Claude Code, Codex and other tools that read `SKILL.md` skills. Each version is a draft until an owner or designer publishes it in Handoff.
+
+You need to be an owner or product designer, and the project must already exist in Handoff.
+
+1. Connect your AI tool as above.
+2. Install the skill from a checkout of this repository (Node 22 or later):
+
+   ```sh
+   npm install --prefix skills/push-to-handoff
+   skills/push-to-handoff/node_modules/.bin/playwright install chromium
+   mkdir -p ~/.agents/skills ~/.claude/skills
+   ln -s "$PWD/skills/push-to-handoff" ~/.agents/skills/push-to-handoff
+   ln -s ~/.agents/skills/push-to-handoff ~/.claude/skills/push-to-handoff
+   ```
+
+   Codex reads `~/.agents/skills`, and Claude Code reads `~/.claude/skills`.
+
+3. In the app's codebase, ask for "all the screens of this app in Handoff". Later, ask to "update the handoff".
+
+The list of screens is kept in the app's repository, in `.handoff/`. Nothing is pushed if a screen fails to render or a route in the code isn't on the list. See [the skill](../../skills/push-to-handoff/SKILL.md) for the format.
+
+The tools behind it are `start_screen_upload`, which returns a signed upload URL, and `finish_screen_upload`, which checks the package and saves the version. Codebase screens can't be added to a handoff captured from Figma.
+
 ## Tokens for CI and scripts
 
 Use a workspace token where no one can sign in in a browser.
@@ -106,6 +131,7 @@ Scopes:
 - `changelog:write`: save an evidence-linked changelog draft.
 - `tasks:write`: record a task created through the AI client's own task tools.
 - `implementation:write`: record which code builds a design component and report build progress (owners, product designers and developers only).
+- `handoffs:write`: create handoffs and add versions from a codebase (owners and product designers only).
 
 Example for a client that reads the token from an environment variable (Claude Code and Gemini CLI hide variables with credential-style names in headers, so use a name like `ASBIR_HANDOFF_ACCESS`):
 

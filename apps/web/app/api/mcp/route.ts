@@ -26,6 +26,7 @@ import { toMcpApprovedChangelog } from "@/src/server/services/mcp-changelog";
 import { scopedLoaders, scopesForRole } from "@/src/server/services/mcp-access";
 import { reviewPath } from "@/src/lib/review-links";
 import { additiveWriteTool, jsonResult, mcpServerVersion, pagedOutput, readOnlyTool, replacingWriteTool } from "@/src/server/mcp/tool-meta";
+import { registerPublishTools } from "@/src/server/mcp/publish-tools";
 import { registerResourcesAndPrompts } from "@/src/server/mcp/resources";
 import { componentIdentity, elementFields, filterElements, focusedElement, pickElementFields, screenWarnings, summarizeScreenChanges } from "@/src/server/services/mcp-dev";
 import { elementCode, registerDevReadTools, registerDevWriteTools } from "@/src/server/mcp/dev-tools";
@@ -1190,7 +1191,8 @@ export async function POST(request: Request) {
         "After changing the UI, screenshot it and verify with start_implementation_check then check_implementation; mark finished tasks with report_progress.",
         "When you learn which code builds a design component, ask the user and record it with link_implementation; to draft a changelog, call get_changelog_evidence and then save_changelog_draft so the team can review it in Handoff.",
         "Use captured measurements and provenance for exact layout claims. Do not infer exact geometry or token bindings from screenshots or visual-only snapshots.",
-        "Keep work tied to the immutable version ID returned by Handoff. A write tool may add a comment, changelog draft, or external-task link; it never changes the source snapshot.",
+        ...(scopes.includes("handoffs:write") ? ["To add screens rendered from a codebase with no Figma file, build a package with the push-to-handoff capture script, then call start_screen_upload, upload the file, and call finish_screen_upload. Push only when the user asks."] : []),
+        "Keep work tied to the immutable version ID returned by Handoff. A write tool may add a comment, changelog draft, external-task link, or new version; it never changes an existing version's snapshot.",
         "Use connected task, repository, and QA tools only for work the user requested, following those tools' permissions.",
       ].join(" "),
     });
@@ -1202,6 +1204,9 @@ export async function POST(request: Request) {
     }
     if (scopes.includes("implementation:write")) {
       registerDevWriteTools(server, { workspaceId: access.workspaceId, createdBy: access.createdBy, canComment: scopes.includes("comments:write"), allowedHandoffIds });
+    }
+    if (scopes.includes("handoffs:write")) {
+      registerPublishTools(server, { workspaceId: access.workspaceId, createdBy: access.createdBy, baseUrl: origin });
     }
     registerWriteTools(server, { workspaceId: access.workspaceId, createdBy: access.createdBy, scopes, baseUrl: origin, allowedHandoffIds });
     return server;

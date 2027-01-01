@@ -4,6 +4,7 @@ import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { auth } from "@/src/server/auth";
 import { getSessionForHeaders } from "@/src/server/auth-session";
 import { getDatabase } from "@/src/server/db";
+import { scopesForRole } from "@/src/server/services/mcp-access";
 import { workspaceRoleLabel } from "@/src/lib/team-roles";
 import { AuthShell } from "../../auth-shell";
 import { ConsentButtons } from "./consent-buttons";
@@ -64,6 +65,7 @@ export default async function OAuthConsentPage({ searchParams }: ConsentPageProp
         <li>Read projects, screens, screenshots, measurements and version changes</li>
         <li>Compare versions and list what changed</li>
         <li>Add comments, draft changelogs and link tasks for you</li>
+        {scopesForRole(membership.role, ["handoffs:write"]).length ? <li>Create handoffs and add new versions when you ask</li> : null}
       </ul>
       <ConsentButtons />
     </AuthShell>
